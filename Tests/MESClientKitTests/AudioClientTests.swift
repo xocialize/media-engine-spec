@@ -209,11 +209,16 @@ struct AudioHTTPClientTests {
         try await withEngine(freshConfig(), engine: MockMediaEngine()) { port in
             let engine = HTTPEngineConnection(baseURL: openURL(port))
             let voice = try await engine.input(contentsOf: try referenceClip(), inlineLimit: 1 << 20)
-            let job = try await engine.submit(speakStreaming(voice), idempotencyKey: nil)
             let channel = engine.eventChannel()
             defer { channel.close() }
+            // "*" carries only what happens after it is subscribed, so it is in place before the job exists: the engine
+            // handles a socket's messages in order, and the pong says the subscribe before it was handled. Subscribed
+            // after the job started, "*" could bring a chunk ahead of the job's replayed plan (seen on a slow CI runner).
             try await channel.subscribeAll()
-            try await channel.subscribe([job.id])                       // overlapping: events can arrive twice
+            try await channel.ping()
+            for try await message in channel.messages where message == .pong { break }
+            let job = try await engine.submit(speakStreaming(voice), idempotencyKey: nil)
+            try await channel.subscribe([job.id])                       // overlapping: the job's events replay, so each arrives twice
             var chunks: [OutputChunk] = []
             for try await chunk in channel.outputChunks(job: job.id, output: "audio") { chunks.append(chunk) }
             let held = try await engine.job(job.id, wait: 0)

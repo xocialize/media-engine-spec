@@ -75,13 +75,15 @@ struct VideoEngineTests {
 
     @Test("Rules: 400 for size with aspect, keyframes without times, a time outside the clip, a reversed span, factor with fps, no content")
     func structure() async throws {
+        // The clip is made before the connection opens: the engine closes a connection that sends no request head within
+        // `requestHeadTimeout` (10 s), and writing a clip can take longer than that on a busy CI runner.
+        let clip = try await Self.clip()
         try await app().test(.live) { client in
             func code(_ op: String, _ inputs: [String: RequestInput], _ params: [String: JSONValue], model: String? = nil) async throws -> String {
                 let r = try await client.post("/jobs", JobRequest(operation: op, inputs: inputs, params: params, model: model, policy: Self.accepted))
                 return r.status == .created ? "created" : try client.errorCode(r)
             }
             let png = RequestInput.one(.inline(mediaType: "image/png", data: try pngData(width: 8, height: 8) { _, _ in (1, 2, 3, 255) }))
-            let clip = try await Self.clip()
             let prompt = RequestInput.text("x")
             var p = Self.small
             p["aspect"] = "16:9"
@@ -100,13 +102,13 @@ struct VideoEngineTests {
 
     @Test("Gates and limits: an input, mode or content a named offer lacks is 422 unsupported_parameter; a size or factor over its limit is out_of_limits")
     func gates() async throws {
+        let clip = try await Self.clip()                 // before the connection opens (see `structure`)
         try await app().test(.live) { client in
             func code(_ op: String, _ inputs: [String: RequestInput], _ params: [String: JSONValue], model: String? = nil) async throws -> String {
                 let r = try await client.post("/jobs", JobRequest(operation: op, inputs: inputs, params: params, model: model, policy: Self.accepted))
                 return r.status == .created ? "created" : try client.errorCode(r)
             }
             let png = RequestInput.one(.inline(mediaType: "image/png", data: try pngData(width: 8, height: 8) { _, _ in (1, 2, 3, 255) }))
-            let clip = try await Self.clip()
             let prompt = RequestInput.text("x")
             #expect(try await code("video.generate", ["prompt": prompt, "last_frame": png], Self.small, model: "mock-ltx-compact") == "unsupported_parameter")
             var big = Self.small
@@ -128,15 +130,15 @@ struct VideoEngineTests {
 
     @Test("Transformations keep the source's audio and marking; interpolate makes (N − 1) × factor + 1 frames; previews carry at_s")
     func transformations() async throws {
+        let clip = try await Self.clip(), silentClip = try await Self.clip(audio: false)   // before the connection opens (see `structure`)
         try await app().test(.live) { client in
-            let clip = try await Self.clip()
             let up = try await client.run(JobRequest(operation: "video.upscale", inputs: ["video": clip], params: ["content": "live_action", "scale": 2]))
             let upOut = try #require(up.result?.outputs.first)
             #expect(upOut.width == 256 && upOut.height == 192 && upOut.frames == 17 && upOut.sampleRate == 48_000)
             let tween = try await client.run(JobRequest(operation: "video.interpolate", inputs: ["video": clip], params: ["factor": 3]))
             let tweenOut = try #require(tween.result?.outputs.first)
             #expect(tweenOut.frames == 49 && tweenOut.fps == 72 && tweenOut.hasAudioTrack)
-            let silent = try await client.run(JobRequest(operation: "video.interpolate", inputs: ["video": try await Self.clip(audio: false)], params: [:]))
+            let silent = try await client.run(JobRequest(operation: "video.interpolate", inputs: ["video": silentClip], params: [:]))
             #expect(silent.result?.outputs.first?.sampleRate == nil, "a silent source stays silent")
         }
     }
