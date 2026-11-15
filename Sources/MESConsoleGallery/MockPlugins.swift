@@ -24,15 +24,15 @@ final class MockPluginStore: Sendable {
         state = Mutex(State(plugins: [
             EnginePlugin(id: "com.xocialize.gaea.mock-image", title: "Mock Image",
                          summary: "Synthetic, rule-abiding results for every Image operation.",
-                         repository: URL(string: "https://github.com/xocialize/gaea-plugin-mock-image")!, version: "1.2.0",
+                         repository: URL(string: "https://github.com/xocialize-code/gaea-plugin-mock-image")!, version: "1.2.0",
                          rollbackVersion: "1.1.4", team: Self.ourTeam, models: ["mock", "mock-enhancer"],
                          lastChecked: now.addingTimeInterval(-3600)),
             EnginePlugin(id: "com.xocialize.gaea.mock-research", title: "Mock Research",
                          summary: "A stand-in for a research-licensed model family.",
-                         repository: URL(string: "https://github.com/xocialize/gaea-plugin-mock-research")!, version: "0.9.0",
+                         repository: URL(string: "https://github.com/xocialize-code/gaea-plugin-mock-research")!, version: "0.9.0",
                          update: EngineUpdate(version: "1.0.0", notes: "Int4 lanes, 2.5 GB less at peak.",
                                               publishedAt: now.addingTimeInterval(-86_400),
-                                              url: URL(string: "https://github.com/xocialize/gaea-plugin-mock-research/releases")),
+                                              url: URL(string: "https://github.com/xocialize-code/gaea-plugin-mock-research/releases")),
                          team: Self.ourTeam, models: ["mock-research"], lastChecked: now.addingTimeInterval(-3600)),
         ], trusted: [EngineTrustedTeam(team: Self.ourTeam, builtIn: true)]))
     }

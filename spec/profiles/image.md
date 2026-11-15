@@ -7,7 +7,7 @@
 | **Requires** | [Base](../base.md) 0.1 |
 | **Schemas** | [`schemas/v0/profiles/image/`](../../schemas/v0/profiles/image/) |
 
-The Image profile defines fifteen operations on still images, the parameter vocabulary they share, and the
+The Image profile defines sixteen operations on still images, the parameter vocabulary they share, and the
 conventions every image engine follows. An engine implementing this profile MAY offer any subset of the
 operations. For each operation it offers, it MUST honour that operation's required inputs, outputs and behaviour.
 
@@ -52,6 +52,15 @@ operations. For each operation it offers, it MUST honour that operation's requir
     `images` for `image.edit`, starting with that input's first value. They're filled in the order the request lists
     its adapters, and each adapter's slots in order. A request with fewer values than its adapters' required slots is
     400 `invalid_request`.
+11. **Boxes and points.** A place in an image is given in shares of the **upright** image (§1.4), from its top-left
+    corner: 0 to 1 across, 0 to 1 down. They don't depend on the image's size in pixels.
+    - A **box** is `{x, y, width, height}`: its top-left corner and its size. `width` and `height` are above 0, and
+      `x + width` and `y + height` are at most 1.
+    - A **point** is `{x, y, label}`, with `label` `include` (on the thing meant) or `exclude` (off it).
+    - `image.segment`'s `points`, `image.matte`'s `subject` (§3.3), `image.locate`'s `boxes` (§3.4) and Mesh's
+      `subject_box` all use this, so a box one operation returns can be sent to another as it is.
+    - A box or point a request sends that isn't these numbers, has no area or lies outside the image is malformed:
+      400 `invalid_request`, never `out_of_limits`.
 
 ## 2. Vocabulary
 
@@ -68,7 +77,7 @@ These names MUST be used in descriptors whenever the operation exposes the conce
 | `aspect` | string `W:H`, e.g. `16:9` | Alternative to `size`, combined with `megapixels` |
 | `megapixels` | number, 0.25 – 16 | The output area when `aspect` is used. Default 1. |
 | `strength` | number, 0 – 1 | How far the result may depart from the input (edit, fill, relight). Default 0.75. |
-| `count` | integer, 1 – 8 | How many results. Default 1; each uses `seed + i`. |
+| `count` | integer, 1 – 8 | How many results. Default 1; each uses `seed + i`. `locate`: the most boxes to return, 1 – 64, default 1 (§3.4). |
 | `scale` | `2` or `4` | Enlargement factor |
 | `content` | `photo` · `drawn` | What the image is, so engines pick the right model (e.g. anime or illustration upscalers). Default `photo`. |
 | `output` | `{media_type, bit_depth}` | Output encoding (§1) |
@@ -77,6 +86,7 @@ These names MUST be used in descriptors whenever the operation exposes the conce
 | `target_model` | model id | `enhance_prompt`: the model the prompt is for, one of the target operation's offers |
 | `layer_count` | integer, 1 – 32 | `decompose`: how many layers to return, excluding `composite`. The descriptor narrows the range to what its offers allow. |
 | `outputs` | array of output names | `matte`: any of `mask`, `extract` (default both). `decompose`: any of `layers`, `composite`, with `layers` required (default `["layers"]`). |
+| `subject` | `{box}` or `{points}` | `matte`: the one subject to cut out (§3.3), as a box around it or as points on and off it (§1.11). One form, never both. |
 
 `size` and `aspect` are mutually exclusive: a request with both is 400 `invalid_request`. Model-specific knobs
 (guidance, steps, scheduler) are never vocabulary. Engines expose them, if at all, as extensions (Base §6.2).
@@ -90,10 +100,15 @@ Model offers state what they support with `supports` and their own `limits` (Bas
 |---|---|---|---|---|
 | `negative_prompt` | prompted operations | boolean | `true` | Warn: `negative_prompt_ignored`. A descriptor whose every offer can't use one still omits it (§2) |
 | `composite` | `decompose` | boolean | `true` (the descriptor's outputs decide, as before) | Gate: an `outputs` that contains `composite` (§3.2) |
+| `subject` | `matte` | array of `box` · `points` | none: the offer takes no subject | Gate: a `subject` of that form (§3.3) |
+| `scores` | `locate` | boolean | `true` | Fact: every box carries a `score`. `false`: none does (§3.4) |
 
 Limit fields, on a descriptor or an offer: Base's `max_width`, `max_height`, `max_megapixels` and `max_count`, and
 `max_layer_count` (`decompose`: the most layers the model returns). A `layer_count` above a named model's
-`max_layer_count` is 422 `out_of_limits`; with no model named, the engine chooses an offer that allows it.
+`max_layer_count` is 422 `out_of_limits`; with no model named, the engine chooses an offer that allows it. `locate`'s
+`count` is held to `max_count` the same way: an offer that returns one box states `max_count: 1`.
+
+The keys' types are in [`supports.schema.json`](../../schemas/v0/profiles/image/supports.schema.json).
 
 ## 3. Operations
 
@@ -111,12 +126,13 @@ The required inputs, outputs and parameters of each operation are listed in
 | `image.restore` | `image` | `kind`: `general` · `denoise` · `deblur` · `faces` · `scratches`; `quality` | `image` | Same size |
 | `image.relight` | `image`; `prompt` (text, optional) | `preset` (engine-defined enum), `strength`, `quality`, `seed`, `prompt_enhance` | `image` | Same size and composition |
 | `image.colorize` | `image` | `quality`, `seed` | `image` | Same size |
-| `image.matte` | `image` | `outputs` (§2) | `mask` (mask); `extract` (image, RGBA cut-out) | The mask follows §1.6; `extract` is the input with alpha set from the mask |
+| `image.matte` | `image` | `outputs` (§2), `subject` | `mask` (mask); `extract` (image, RGBA cut-out) | The mask follows §1.6; `extract` is the input with alpha set from the mask. With a `subject`, both cover that subject alone (§3.3) |
 | `image.segment` | `image`; `prompt` (text, optional); `points` (data, optional) | `count` (masks to return) | `masks` (mask, 1–n) | At least one of `prompt` or `points`. Points are `[{x, y, label: include\|exclude}]`, normalized 0–1. |
 | `image.describe` | `image` | `language` (BCP 47, default `en`) | `description` (data: `{caption, alt_text, tags[]}`) | Tags are lowercase |
 | `image.score` | `image` | — | `score` (data: `{score, scale}`) | `score` is normalized 0–1, higher is better; `scale` names the method |
 | `image.enhance_prompt` | `prompt` (text, required); `images` (image, 0–n) | `target_operation`, `target_model`, `seed` | `enhanced` (data: `{prompt, applied, size?}`) | Returns the text the target would run, without running it (§3.1) |
 | `image.decompose` | `image`; `prompt` (text, optional: the layer plan) | `layer_count`, `outputs`, `quality`, `seed`, `output`, `prompt_enhance` | `layers` (image, 1–n, front-most first); `composite` (image, optional) | A stack of layers that composites back to the input (§3.2) |
+| `image.locate` | `image`; `prompt` (text, required: what to find) | `count`, `seed` | `boxes` (data: `[{x, y, width, height, label?, score?}]`) | Where the things the prompt names are, best first; an empty list when there are none (§3.4) |
 
 ### 3.1 Previewing a prompt enhancement
 
@@ -176,6 +192,61 @@ The required inputs, outputs and parameters of each operation are listed in
 - **An input with alpha.** Pixels that are transparent in the input SHOULD be transparent in every layer. An engine
   whose model can't keep them re-applies the input's alpha to each layer and warns `alpha_reapplied` (§1.5).
 
+### 3.3 Cutting out one subject
+
+`image.matte` cuts out whatever its model takes for the foreground. On a busy picture that can be most of the frame.
+A `subject` says which one thing to cut out, by a box or by points the client already has
+([RFC 0011](../../rfcs/0011-matte-subject.md)).
+- **The parameter.** `subject` is `{box: {x, y, width, height}}` or `{points: [{x, y, label}]}`, in the shares of
+  §1.11. A box goes around the subject, with room to spare. Points mark it: at least one `include` on it, and
+  `exclude` points on what to leave out.
+- **Malformed** is 400 `invalid_request` with `param: "subject"`: both forms at once, neither, another member, a box
+  with no area or outside the image, a point outside the image, no points, or points with no `include`.
+- **The result.** `mask` and `extract` cover the subject alone. Inside the subject the mask is the matte, soft edges
+  and all; everywhere else it is black, and `extract` is transparent there. Both keep the input's size.
+- **Without `subject`** nothing changes: the operation behaves as it did before the parameter existed.
+- **Which offers.** An offer states the forms it takes with `supports.subject` (§2.1). A `subject` sent to an offer
+  that doesn't list its form is 422 `unsupported_parameter` with `param: "subject"`, and with no model named the
+  engine chooses an offer that does (Base §6.4). An engine MUST NOT run the request and ignore the subject. A
+  descriptor whose offers take none omits the parameter.
+- **A second model.** An engine may pick the subject out with a segmenter beside its matting model, and keep the
+  matte where the segmenter's mask is. It MUST list that model in `provenance.helpers` with the role `subject`
+  (Base §10.1), and its licence is under the request's policy as any helper's is.
+- **`effective.subject`** is the subject used.
+- **Nothing selected.** A subject that selects nothing the matte covers (a point on the background) gives a black
+  mask and a transparent `extract`. The job succeeds, with the warning `nothing_found` (`param: "subject"`).
+- **Words.** A subject named in words isn't part of this parameter. A client asks `image.locate` (§3.4) where the
+  thing is and sends the box it gets.
+
+### 3.4 Locating things
+
+`image.locate` answers where something is: a picture and words in, boxes out
+([RFC 0010](../../rfcs/0010-image-locate.md)). `image.describe` says what a picture shows and `image.segment` returns
+masks; neither returns a place a client can pass on.
+- **Inputs.** `image`, and `prompt`: what to find, in the words a person would use ("the character's head including
+  the hair", "every window"). The prompt is required. An offer's `notes` say which languages and what kinds of
+  things its model understands.
+- **`count`** is the most boxes to return, 1 by default. The descriptor's schema states the most its offers allow, and
+  an offer its own with `limits.max_count`. Above either is 422 `out_of_limits` (§2.1).
+- **`boxes`** is one `data` output whose value is a list, best first:
+  `[{x, y, width, height, label, score}]`.
+  - `x`, `y`, `width` and `height` are a box of §1.11: inside the image, with some area.
+  - `label` is what the box holds, in the prompt's words, where the model says which of several things it found.
+    Optional.
+  - `score` is the model's confidence, 0 to 1. Every box has one unless the offer states `supports.scores: false`,
+    and then none has.
+  - The list is in descending `score`. Without scores it is in the model's own order, most likely first.
+  - It has at most `count` boxes.
+- **Nothing found** is a success. The job succeeds with an empty list and the warning `nothing_found`
+  (`param: "prompt"`). It is never a failure, and an engine MUST NOT return a box it doesn't believe in to avoid an
+  empty list.
+- **`effective.count`** is the count that applied. `seed` is honoured where the model is seeded; an offer whose result
+  doesn't depend on one states `supports.seed: false` (Base §6.4), and a seed sent to it warns `seed_ignored`.
+- **What the kit does.** An engine built on MESEngineKit returns the boxes its model gave. The kit keeps each inside
+  the image, drops one with no area, orders them, cuts the list to `count` and adds `nothing_found`.
+- **Using a box.** A box goes as it is into `image.matte`'s `subject.box` (§3.3) or Mesh's `subject_box`. A client
+  SHOULD show it to its user before relying on it.
+
 **Variants and versions.** `upscale`, `restore`, `matte` and `decompose` keep an image's content, so clients such as
 Pixel Agency Desktop store their results as variants (a decomposition as a layered version of its image). `generate`,
 `edit`, `fill`, `extend` and `relight` change content, so their results are new images. The profile doesn't impose
@@ -196,8 +267,10 @@ The profile adds these warning codes to Base's:
 | `prompt_rewritten` | The model received a rewritten `prompt` or `instruction` (§1.9) |
 | `prompt_enhance_ignored` | The requested `prompt_enhance` mode couldn't be honoured, or `enhance_prompt`'s target has no enhancer |
 | `prompt_enhance_failed` | A prompt enhancement failed, and the text went as typed |
+| `nothing_found` | `locate` found nothing for the prompt, or `matte`'s `subject` selected nothing. The result is empty, and the job succeeded (§3.3, §3.4) |
 
-**Helper roles** (Base §10.1): `prompt_enhance`, a model that rewrote the prompt or instruction.
+**Helper roles** (Base §10.1): `prompt_enhance`, a model that rewrote the prompt or instruction; `subject`, a model
+that picked out `matte`'s subject (§3.3).
 
 ## 5. Conformance (IMAGE-nnn)
 
@@ -213,8 +286,8 @@ An engine conforms to Image 0.1 for the operations it offers when:
 | IMAGE-003 | Image-input operations keep the input size, except `upscale` and `extend` |
 | IMAGE-004 | `matte` masks are 8-bit grey; `extract` carries alpha |
 | IMAGE-005 | EXIF orientation is applied |
-| IMAGE-006 | A non-sRGB input yields `color_converted` and an sRGB output |
-| IMAGE-007 | `seed` is reported, and the same seed reproduces the result where the model is deterministic |
+| IMAGE-006 | A non-sRGB input yields `color_converted` and an sRGB output (read from a colour output: a mask carries no profile) |
+| IMAGE-007 | `seed` is reported, and the same seed reproduces the result where the model is deterministic. Run on an Image operation |
 | IMAGE-008 | `size` and `aspect` together → 400 |
 | IMAGE-009 | Each descriptor matches the operations table: its required inputs and its outputs exist with the right kinds, and it requires no parameter outside the operation's vocabulary |
 | IMAGE-010 | An output the operation doesn't offer is refused with 422 `unsupported_parameter` |
@@ -224,3 +297,12 @@ An engine conforms to Image 0.1 for the operations it offers when:
 | IMAGE-014 | `decompose` with `layer_count` n returns exactly n `layers`, each an RGBA PNG the size of the input; without it, `effective.layer_count` equals the number returned; a `composite` asked for is one image the size of the input |
 | IMAGE-015 | `decompose`: `layer_count` above the descriptor's maximum is 422 `out_of_limits`; `outputs` without `layers` is 400 `invalid_request`; `composite` from a descriptor that doesn't offer it is 422 `unsupported_parameter` |
 | IMAGE-016 | `decompose`'s layers, composited back to front with straight-alpha "over", are close to the input: the mean absolute error is reported, never failed |
+| IMAGE-017 | `locate` returns `boxes`: each inside the image with some area, at most `count`, in descending score, with scores on every box or (`supports.scores: false`) on none; `effective.count` is the count; a list is empty exactly when `nothing_found` is warned, and the job succeeds either way |
+| IMAGE-018 | `locate` finds the one obvious thing: for a red ball on white, the best box overlaps the ball's by at least half (intersection over union), for each offer |
+| IMAGE-019 | `locate` without a `prompt` is 400 `invalid_request`; a `count` above the descriptor's maximum, or above a named offer's `max_count`, is 422 `out_of_limits` |
+| IMAGE-020 | `matte` with a `subject`: for each offer and form it lists, a box around (or points on) one of two balls gives a `mask` and an `extract` that cover that ball and are empty over the other; `effective.subject` is the subject sent |
+| IMAGE-021 | `matte`'s `subject`: both forms, neither, a box outside the image or without area, a point outside the image, no points and points without an `include` are 400 `invalid_request`; a form to an offer that doesn't list it is 422 `unsupported_parameter` |
+
+The suite's pictures (it makes them; none ship): a red ball on white, 256 × 256, whose box is
+`{0.15, 0.15, 0.7, 0.7}`; two balls on white, 256 × 128, a red one on the left and a blue one on the right, each 80
+pixels across; and a plain white picture.

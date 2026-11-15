@@ -1,0 +1,78 @@
+{
+  "id": "job_01JE02",
+  "operation": "image.locate",
+  "state": "holding",
+  "outcome": "succeeded",
+  "plan": {
+    "model": {
+      "id": "demo-locate",
+      "title": "Demo locator",
+      "license": {
+        "spdx": "Apache-2.0",
+        "commercial_use": true,
+        "terms_url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    "effective": {
+      "quality": "standard",
+      "count": 4
+    }
+  },
+  "warnings": [
+    {
+      "code": "nothing_found",
+      "message": "Demo locator found nothing in the picture for the prompt.",
+      "param": "prompt"
+    }
+  ],
+  "result": {
+    "outputs": [
+      {
+        "index": 0,
+        "name": "boxes",
+        "kind": "data",
+        "media_type": "application/json",
+        "bytes": 2,
+        "sha256": "713d0231603688e828ef16783752034f00699bd5a9f60063539faef845e4fc8f",
+        "href": "/mes/v0/jobs/job_01JE02/outputs/0",
+        "value": []
+      }
+    ],
+    "effective": {
+      "quality": "standard",
+      "count": 4,
+      "seed": 3
+    },
+    "provenance": {
+      "engine": {
+        "id": "eng_41c7e0",
+        "name": "Studio Gaea",
+        "implementation": "gaea-mes-media-server",
+        "version": "1.8.0"
+      },
+      "operation": "image.locate",
+      "profile_version": "0.1",
+      "model": {
+        "id": "demo-locate",
+        "title": "Demo locator",
+        "license": {
+          "spdx": "Apache-2.0",
+          "commercial_use": true,
+          "terms_url": "https://www.apache.org/licenses/LICENSE-2.0"
+        }
+      },
+      "seed": 3,
+      "timings": {
+        "received_at": "2026-11-15T16:01:00Z",
+        "queue_ms": 1,
+        "run_ms": 610
+      }
+    }
+  },
+  "retention": {
+    "outputs_expire_at": "2026-11-15T17:01:01Z",
+    "record_expires_at": "2026-11-16T16:01:01Z"
+  },
+  "created_at": "2026-11-15T16:01:00Z",
+  "updated_at": "2026-11-15T16:01:01Z"
+}

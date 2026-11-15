@@ -1,0 +1,24 @@
+{
+  "operation": "image.matte",
+  "inputs": {
+    "image": {
+      "upload": "upl_c7"
+    }
+  },
+  "params": {
+    "subject": {
+      "points": [
+        {
+          "x": 0.47,
+          "y": 0.4,
+          "label": "include"
+        },
+        {
+          "x": 0.9,
+          "y": 0.2,
+          "label": "exclude"
+        }
+      ]
+    }
+  }
+}

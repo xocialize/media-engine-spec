@@ -271,6 +271,42 @@ def main():
                      "an offer part the descriptor doesn't take"),
         example_case("operations-mesh.json", lambda d: d["operations"][2]["params"]["properties"].pop("subject_box"), "subject_box",
                      "an offer that needs a box on a descriptor without the parameter"),
+        # RFC 0010: image.locate
+        example_case("job-holding-locate.json", setp(["result", "outputs", 0, "value", 0, "width"], 0.9), "right edge",
+                     "a located box reaching past the image"),
+        example_case("job-holding-locate.json", lambda d: d["result"]["outputs"][0]["value"].append(
+            {"x": 0.1, "y": 0.1, "width": 0.2, "height": 0.2, "score": 0.5}), "count", "more boxes than count"),
+        example_case("job-holding-locate.json", lambda d: (d["result"]["effective"].__setitem__("count", 2), d["result"]["outputs"][0]["value"].append(
+            {"x": 0.1, "y": 0.1, "width": 0.2, "height": 0.2, "score": 0.99})), "descending", "boxes out of score order"),
+        example_case("job-holding-locate.json", setp(["result", "outputs", 0, "value", 0, "score"], 1.4), "$.value", "a score above 1"),
+        example_case("job-holding-locate.json", setp(["result", "outputs", 0, "value", 0, "area"], 0.1), "$.value", "a box with another member"),
+        example_case("job-holding-locate.json", delp(["result", "effective", "count"]), "count", "a locate result that doesn't report count"),
+        example_case("job-holding-locate-nothing.json", setp(["warnings"], []), "nothing_found", "an empty list without nothing_found"),
+        example_case("job-holding-locate.json", setp(["warnings"], [{"code": "nothing_found", "message": "none"}]), "nothing_found",
+                     "nothing_found beside a box"),
+        example_case("operations-image-locate-matte.json", setp(["operations", 0, "models", 0, "limits", "max_count"], 32), "max_count",
+                     "a locate offer's max_count above the descriptor's"),
+        example_case("operations-image-locate-matte.json", setp(["operations", 0, "models", 1, "supports", "scores"], "no"), "supports",
+                     "supports.scores that isn't a boolean"),
+        # RFC 0011: a subject on image.matte
+        example_case("job-request-matte-subject.json", setp(["params", "subject", "box", "width"], 0.9), "right edge",
+                     "a subject box reaching past the image"),
+        example_case("job-request-matte-subject.json", setp(["params", "subject", "points"], [{"x": 0.5, "y": 0.5, "label": "include"}]), "subject",
+                     "a subject with a box and points"),
+        example_case("job-request-matte-subject.json", setp(["params", "subject"], {"text": "the character"}), "subject", "a subject in words"),
+        example_case("job-request-matte-subject-points.json", setp(["params", "subject", "points", 0, "label"], "exclude"), "include",
+                     "subject points with no include"),
+        example_case("job-request-matte-subject-points.json", setp(["params", "subject", "points", 0, "x"], 1.2), "subject", "a point outside the image"),
+        example_case("job-holding-matte-subject.json", setp(["result", "effective", "subject", "box", "height"], 0), "subject",
+                     "an effective subject box without area"),
+        example_case("operations-image-locate-matte.json", setp(["operations", 1, "models", 0, "supports", "subject"], ["box", "text"]), "supports",
+                     "an unregistered subject form"),
+        example_case("operations-image-locate-matte.json", setp(["operations", 1, "models", 0, "supports", "subject"], True), "supports",
+                     "supports.subject as a boolean"),
+        example_case("operations-image-locate-matte.json", lambda d: d["operations"][1]["params"]["properties"].pop("subject"), "subject",
+                     "a matte offer that takes a subject on a descriptor without the parameter"),
+        example_case("operations-image-locate-matte.json", setp(["operations", 0, "models", 0, "supports"], {"subject": ["box"]}), "matte's",
+                     "supports.subject on an operation that isn't matte"),
     ]
     failed = [r for r in results if not r[1]]
     for why, rejected, errs in results:

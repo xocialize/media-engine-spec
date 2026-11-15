@@ -96,7 +96,9 @@ public final class Probe: @unchecked Sendable {
     /// the fixture image, mask, audio or video clip for required media inputs, the parameters its profile requires, and
     /// the acceptance of every licence its users must accept (Base §10.2 rule 4). Nil when it needs something the suite
     /// can't make (a required data input). A part (Mesh §3.3) gets the cut-out ball, which every offer takes, the body
-    /// fixture, and the ball's box where an offer the engine may choose takes one.
+    /// fixture, and the ball's box where an offer the engine may choose takes one. `audio.separate` gets a description
+    /// where the offers it can run on separate only by one, and an operation whose every offer is `named_only` names the
+    /// first (AB-A-0273).
     public func minimalRequest(_ d: Descriptor, image: Data = Fixtures.png(), mask: Data = Fixtures.mask()) -> JobRequest? {
         var inputs: [String: RequestInput] = [:]
         let part = d.operation == Self.generatePart
@@ -124,7 +126,28 @@ public final class Probe: @unchecked Sendable {
         if part, d.models.contains(where: { $0.namedOnly != true && $0.supports(MeshProfile.SupportsKey.subjectBox) != nil }) {
             params = [MeshProfile.Param.subjectBox: Fixtures.ballBox.json]
         }
-        return JobRequest(operation: d.operation, inputs: inputs, params: params, policy: Self.acceptance(d))
+        // Audio §3.6 (RFC 0008): offers that separate only by description need one (AB-A-0273).
+        let reachable = d.models.contains { $0.namedOnly != true } ? d.models.filter { $0.namedOnly != true } : d.models
+        if d.operation == "audio.separate", let describe = Self.describe(for: reachable) { params = [AudioProfile.Param.describe: .string(describe)] }
+        // An operation whose every offer is named_only runs only when one is named (Base §6 rule 2): name the first, at a
+        // tier it serves.
+        var model: String?
+        if let only = d.models.first, d.models.allSatisfy({ $0.namedOnly == true }) {
+            model = only.id
+            if !only.qualityTiers.contains(.standard), let tier = only.qualityTiers.first, d.params["properties"]?["quality"] != nil {
+                params = (params ?? [:]).merging(["quality": .string(tier.rawValue)]) { $1 }
+            }
+        }
+        return JobRequest(operation: d.operation, inputs: inputs, params: params, model: model, policy: Self.acceptance(d))
+    }
+
+    /// The description an `audio.separate` request needs to run on `offers` (Audio §3.6): "speech" when none of them makes
+    /// a labelled stem a bare request could ask for and one separates by description; nil when a bare request runs.
+    static func describe(for offers: [ModelOffer]) -> String? {
+        func stems(_ m: ModelOffer) -> [String] { m.supports(AudioProfile.SupportsKey.stems)?.arrayValue?.compactMap(\.stringValue) ?? [] }
+        let labelled = offers.contains { m in stems(m).contains { !AudioProfile.describedStems.contains($0) && $0 != "speaker" } }
+        let described = offers.contains { $0.supports(AudioProfile.SupportsKey.describedTarget)?.boolValue == true }
+        return !labelled && described ? "speech" : nil
     }
 
     /// A policy that accepts every licence of `d`'s offers and adapters whose users must accept it (Base §10.2 rule 4): the

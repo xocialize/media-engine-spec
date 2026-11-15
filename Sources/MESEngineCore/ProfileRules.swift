@@ -48,8 +48,14 @@ public enum ProfileRules {
 
     /// Structure a profile checks ahead of the descriptor's `params` schema, so it answers 400 `invalid_request` whatever
     /// range that schema gives its numbers (a number out of a schema's range is otherwise 422 `out_of_limits`): Mesh's
-    /// `subject_box` (§2, RFC 0009), which is malformed, not over a limit, when it leaves the image or has no area.
+    /// `subject_box` (§2, RFC 0009), which is malformed, not over a limit, when it leaves the image or has no area, and
+    /// Image's `subject` on `matte` (§3.3, RFC 0011), malformed the same ways, or with both forms, or with no include
+    /// point.
     public static func validateStructure(_ request: JobRequest, descriptor: Descriptor) throws {
+        if descriptor.profile == ImageProfile.id, descriptor.operation == ImageProfile.matte,
+           let subject = request.params?[ImageProfile.Param.subject], let problem = ImageSubject.problem(subject) {
+            throw MESError(.invalidRequest, problem, param: ImageProfile.Param.subject)
+        }
         guard descriptor.profile == MeshProfile.id, descriptor.operation == MeshProfileRules.generatePart,
               let box = request.params?[MeshProfile.Param.subjectBox], let problem = SubjectBox.problem(box) else { return }
         throw MESError(.invalidRequest, problem, param: MeshProfile.Param.subjectBox)
@@ -103,11 +109,20 @@ public enum ProfileRules {
 }
 
 extension ImageProfileRules {
-    /// Image's per-offer rules (§2.1): `supports.composite` gates a composite; `limits.max_layer_count` bounds a count.
+    /// Image's per-offer rules (§2.1): `supports.composite` gates a composite and `limits.max_layer_count` bounds a
+    /// count (`decompose`); `supports.subject` gates a subject's form (`matte`, §3.3); `limits.max_count` bounds how
+    /// many boxes (`locate`, §3.4).
     public static func requirements(_ request: JobRequest, descriptor: Descriptor) -> [OfferRequirement] {
-        guard descriptor.operation == "image.decompose" else { return [] }
         var out: [OfferRequirement] = []
         let params = request.params ?? [:]
+        if descriptor.operation == ImageProfile.matte, let subject = ImageSubject(params[ImageProfile.Param.subject]) {
+            out.append(.listed(ImageProfile.SupportsKey.subject, subject.form, absent: [], param: ImageProfile.Param.subject,
+                               what: subject.form == "box" ? "a subject box" : "subject points"))
+        }
+        if descriptor.operation == ImageProfile.locate, let count = params[ImageProfile.Param.count]?.numberValue {
+            out.append(.limit("max_count", count, param: ImageProfile.Param.count, what: "\(Int(count)) boxes"))
+        }
+        guard descriptor.operation == "image.decompose" else { return out }
         if params[ImageProfile.Param.outputs]?.arrayValue?.contains(.string("composite")) == true {
             out.append(.flag(ImageProfile.SupportsKey.composite, absent: true, param: ImageProfile.Param.outputs, what: "a composite"))
         }
@@ -116,6 +131,25 @@ extension ImageProfileRules {
                               what: "\(Int(count)) layers"))
         }
         return out
+    }
+
+    /// What the kit does to an `image.locate` job's outputs before serving them (§3.4, RFC 0010): the `boxes` value is
+    /// read as boxes (anything else is the engine's error), each kept inside the image, the list put in descending score
+    /// and cut to `count`; a list left empty gets the `nothing_found` warning unless the engine already gave it. Other
+    /// operations' outputs pass unchanged.
+    public static func finish(_ outputs: [ProducedOutput], request: JobRequest, model: ModelOffer) throws -> ([ProducedOutput], [Warning]) {
+        guard request.operation == ImageProfile.locate,
+              let i = outputs.firstIndex(where: { $0.name == ImageProfile.Output.boxes && $0.kind == .data }) else { return (outputs, []) }
+        guard let found = LocatedBox.list(outputs[i].value) else {
+            throw MESError(.engineError, "The engine's boxes output isn't a list of {x, y, width, height, label?, score?}.")
+        }
+        let count = request.params?[ImageProfile.Param.count]?.intValue ?? 1
+        let served = LocatedBox.served(found, count: count)
+        var out = outputs
+        out[i].value = .array(served.map(\.json))
+        guard served.isEmpty else { return (out, []) }
+        return (out, [Warning(code: ImageProfile.WarningCode.nothingFound,
+                              message: "\(model.title) found nothing in the picture for the prompt.", param: ImageProfile.Input.prompt)])
     }
 }
 
@@ -485,6 +519,9 @@ public enum AudioProfileRules {
 }
 
 extension RunContext {
+    /// Image `matte` (§3.3, RFC 0011): the one subject to cut out, already checked; nil when the request gave none.
+    public var subject: ImageSubject? { ImageSubject(params[ImageProfile.Param.subject]) }
+
     /// Audio `separate` (§3.6): the stems to make, in the order to return them, already checked against the offer.
     public var stems: [String] { AudioProfileRules.stems(params, model: model) }
 

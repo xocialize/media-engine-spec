@@ -84,6 +84,13 @@ MANIFEST = {
     "job-failed-mesh-flat.json": "base/job.schema.json",
     "job-request-mesh-generate-part.json": "profiles/mesh/job-request.schema.json",
     "job-holding-mesh-generate-part.json": "base/job.schema.json",
+    "operations-image-locate-matte.json": "base/operations-list.schema.json",
+    "job-request-locate.json": "base/job-request.schema.json",
+    "job-holding-locate.json": "base/job.schema.json",
+    "job-holding-locate-nothing.json": "base/job.schema.json",
+    "job-request-matte-subject.json": "base/job-request.schema.json",
+    "job-request-matte-subject-points.json": "base/job-request.schema.json",
+    "job-holding-matte-subject.json": "base/job.schema.json",
 }
 
 _cache = {}
@@ -238,6 +245,8 @@ def profile_checks():
                     errs.append(f"{profile}/operations.json {op}: vocabulary '{name}' has no definition '{def_name}'")
         tables[profile] = (ops_file, ops, vocab)
     supports_files = {pr: SCHEMAS / "profiles" / pr / "supports.schema.json" for pr in ("audio", "video", "mesh")}
+    image_supports_file = SCHEMAS / "profiles" / "image" / "supports.schema.json"
+    image_vocab_file = SCHEMAS / "profiles" / "image" / "vocabulary.schema.json"
     full_limits = ("video", "mesh")  # profiles whose limits schemas list Base's fields too
     for ex in sorted(EXAMPLES.glob("operations-*.json")):
         for d in load(ex)["operations"]:
@@ -300,12 +309,27 @@ def profile_checks():
                             errs.append(f"{ex.name} {m['id']}: limits.{k} {v} is outside the operation's {bound}")
             if d["profile"] == "mesh":
                 errs += [f"{ex.name} {e}" for e in mesh_descriptor_checks(d)]
+            if d["profile"] == "image":
+                # Image §2.1: the profile's keys, typed, in one definition for every offer (RFC 0010, RFC 0011).
+                image_supports = load(image_supports_file)["$defs"]["offer_supports"]
+                for m in d["models"]:
+                    errs += [f"{ex.name} {m['id']} supports: {e}" for e in validate(m.get("supports", {}), image_supports, image_supports_file)]
+                errs += [f"{ex.name} {e}" for e in image_descriptor_checks(d)]
     for ex in sorted(EXAMPLES.glob("job-*.json")):
         doc = load(ex)
         if doc.get("operation", "").startswith("mesh.") and "state" in doc:
             errs += [f"{ex.name}: {e}" for e in mesh_job_checks(doc)]
         if doc.get("operation") == "mesh.generate_part" and "state" not in doc:
             errs += [f"{ex.name}: {e}" for e in subject_box_checks(doc.get("params", {}).get("subject_box"))]
+        if doc.get("operation") == "image.matte":
+            # Image §3.3 (RFC 0011): a subject in a request, and the one a result says it used.
+            subject = (doc.get("result", {}).get("effective", {}) if "state" in doc else doc.get("params", {})).get("subject")
+            if subject is not None:
+                errs += [f"{ex.name}: subject {e}" for e in
+                         validate(subject, load(image_vocab_file)["$defs"]["subject"], image_vocab_file)]
+                errs += [f"{ex.name}: {e}" for e in subject_checks(subject)]
+        if doc.get("operation") == "image.locate" and "state" in doc:
+            errs += [f"{ex.name}: {e}" for e in locate_job_checks(doc)]
     for ex in sorted(EXAMPLES.glob("*.json")):
         doc = load(ex)
         err = doc.get("error") if isinstance(doc, dict) else None
@@ -357,6 +381,67 @@ def mesh_descriptor_checks(d):
             for key in ("subject_box", "physics"):
                 if sup.get(key) and key not in props:
                     errs.append(f"{m['id']}: supports.{key} without a '{key}' parameter in the descriptor (Mesh §3.3)")
+    return errs
+
+
+def image_descriptor_checks(d):
+    """Image §3.3 (RFC 0011): a matte offer that takes a subject needs the parameter that carries it. §3.4 (RFC 0010): a
+    locate offer's max_count stays within the descriptor's count."""
+    errs = []
+    props = d["params"]["properties"]
+    for m in d["models"]:
+        sup = m.get("supports", {})
+        if d["operation"] == "image.matte" and sup.get("subject") and "subject" not in props:
+            errs.append(f"{m['id']}: supports.subject without a 'subject' parameter in the descriptor (Image §3.3)")
+        if d["operation"] != "image.matte" and "subject" in sup:
+            errs.append(f"{m['id']}: supports.subject on {d['operation']}; it is matte's (Image §2.1)")
+        if d["operation"] != "image.locate" and "scores" in sup:
+            errs.append(f"{m['id']}: supports.scores on {d['operation']}; it is locate's (Image §2.1)")
+        most = props.get("count", {}).get("maximum")
+        own = m.get("limits", {}).get("max_count")
+        if d["operation"] == "image.locate" and most is not None and own is not None and own > most:
+            errs.append(f"{m['id']}: limits.max_count {own} is above the descriptor's count maximum {most} (Image §3.4)")
+    return errs
+
+
+def subject_checks(subject):
+    """Image §3.3 (RFC 0011): a subject's box lies inside the image, and its points include at least one on the subject.
+    The schema gives the shapes; these two rules are outside its subset."""
+    if not isinstance(subject, dict):
+        return []
+    errs = [e.replace("subject_box", "subject.box").replace("Mesh §2", "Image §1.11") for e in subject_box_checks(subject.get("box"))]
+    points = subject.get("points")
+    if isinstance(points, list) and points and not any(isinstance(p, dict) and p.get("label") == "include" for p in points):
+        errs.append("subject.points has no include point: exclude points alone pick no subject (Image §3.3)")
+    return errs
+
+
+def locate_job_checks(job):
+    """Image §3.4 (RFC 0010): boxes inside the image, best first, at most count; an empty list exactly when nothing_found
+    is warned."""
+    errs = []
+    result = job.get("result")
+    if not result:
+        return errs
+    out = next((o for o in result["outputs"] if o["name"] == "boxes"), None)
+    if out is None or "value" not in out:
+        return ["a locate result without an inline boxes value (Image §3.4)"]
+    boxes = out["value"]
+    for i, b in enumerate(boxes):
+        errs += [f"box {i}: " + e.replace("subject_box", "the box").replace("Mesh §2", "Image §1.11") for e in subject_box_checks(b)]
+    scores = [b["score"] for b in boxes if "score" in b]
+    if scores and len(scores) != len(boxes):
+        errs.append("some boxes carry a score and some don't (Image §3.4)")
+    if any(a < b for a, b in zip(scores, scores[1:])):
+        errs.append("the boxes aren't in descending score (Image §3.4)")
+    count = result.get("effective", {}).get("count")
+    if count is None:
+        errs.append("effective doesn't report count (Image §3.4)")
+    elif len(boxes) > count:
+        errs.append(f"{len(boxes)} boxes for a count of {count} (Image §3.4)")
+    warned = any(w["code"] == "nothing_found" for w in job.get("warnings", []))
+    if warned != (not boxes):
+        errs.append("nothing_found goes with an empty list, and only with one (Image §3.4)")
     return errs
 
 

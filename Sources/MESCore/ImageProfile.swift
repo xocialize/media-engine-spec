@@ -13,7 +13,25 @@ public enum ImageProfile {
         public static let kind = "kind", outputs = "outputs", language = "language", preset = "preset"
         public static let promptEnhance = "prompt_enhance", targetOperation = "target_operation", targetModel = "target_model"
         public static let layerCount = "layer_count"
+        /// `matte`: the one subject to cut out, a box or points (§3.3, RFC 0011).
+        public static let subject = "subject"
     }
+
+    /// The operations' input and output names the kit and the suite use (§3).
+    public enum Input {
+        public static let image = "image", prompt = "prompt", points = "points"
+    }
+    public enum Output {
+        public static let mask = "mask", extract = "extract"
+        /// `locate`: what was found, best first (§3.4, RFC 0010).
+        public static let boxes = "boxes"
+    }
+
+    /// `image.locate` (§3.4, RFC 0010) and `image.matte` (§3.3), by id.
+    public static let locate = "image.locate", matte = "image.matte"
+
+    /// The forms of `subject` (§3.3): what `supports.subject` lists.
+    public static let subjectForms = ["box", "points"]
 
     /// `prompt_enhance` (§1.9, §2): whether the engine may rewrite a prompt or instruction before the model sees it.
     public enum PromptEnhanceMode: String, Codable, Sendable, CaseIterable { case auto, on, off }
@@ -25,12 +43,17 @@ public enum ImageProfile {
         public static let negativePromptIgnored = "negative_prompt_ignored", countReduced = "count_reduced"
         public static let promptRewritten = "prompt_rewritten", promptEnhanceIgnored = "prompt_enhance_ignored"
         public static let promptEnhanceFailed = "prompt_enhance_failed"
+        /// `locate` found nothing for the prompt, or `matte`'s subject selected nothing (§3.3, §3.4): the result is
+        /// empty, and the job succeeded.
+        public static let nothingFound = "nothing_found"
     }
 
     /// Helper roles the profile registers (§4, Base §10.1).
     public enum HelperRole {
         /// A model that rewrote the prompt or instruction (§1.9).
         public static let promptEnhance = "prompt_enhance"
+        /// A model that picked out `matte`'s subject (§3.3): a segmenter beside the matting model.
+        public static let subject = "subject"
     }
 
     /// One operation's normative requirements, from operations.json (shared by every profile's table).
@@ -49,6 +72,10 @@ public enum ImageProfile {
         public static let negativePrompt = "negative_prompt"
         /// `decompose`: boolean, absent `true`, Gate: an `outputs` that contains `composite`.
         public static let composite = "composite"
+        /// `matte`: the forms of `subject` the offer takes (`box`, `points`); absent none, Gate: `subject` (§3.3).
+        public static let subject = "subject"
+        /// `locate`: boolean, absent `true`, Fact: every box carries a `score` (§3.4).
+        public static let scores = "scores"
     }
 
     /// Offer limit fields the profile defines (§2.1).

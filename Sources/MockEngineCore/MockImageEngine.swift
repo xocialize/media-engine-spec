@@ -2,13 +2,19 @@ import Foundation
 import MESCore
 import MESEngineCore
 
-/// A mock Image-profile engine (MES R0b). It offers all 15 operations with synthetic results that obey the profile's
+/// A mock Image-profile engine (MES R0b). It offers all 16 operations with synthetic results that obey the profile's
 /// rules: fill and erase keep black-mask pixels byte-identical, upscale is exactly ×scale, mattes are 8-bit grey,
 /// and the same seed gives the same result. Clients and the conformance suite test against it; it runs no model.
 ///
 /// - **Decompose** (Image §3.2): a background layer (the input) and one layer per vertical band in front of it, so the
 ///   stack recomposes to the input exactly; up to `maxLayers`, with the composite on request. A plan's "Layer N" lines
 ///   state a count, held to the same rules as `layer_count`.
+///
+/// - **Matte with a subject** (Image §3.3): the default offer takes a `subject` box or points and keeps the matte inside
+///   it (a box) or to the shapes the include points sit on (points); `mock-matte-plain` takes none, so the gate has an
+///   offer to refuse.
+/// - **Locate** (Image §3.4): a box around each shape that stands out from the border's colour, largest first, scored by
+///   its share of what stands out; `mock-pointer` returns one box without a score.
 ///
 /// - **Prompt enhancement** (Image §1.9): every prompted operation declares `prompt_enhance`. The mock's models are
 ///   ones whose makers don't ask for it, so `auto` leaves prompts alone; `on` rewrites the prompt with the mock
@@ -52,6 +58,13 @@ public struct MockImageEngine: MediaEngine {
     /// The most layers `image.decompose` returns (its descriptor's `layer_count` maximum), and how many without a count.
     public static let maxLayers = 8, defaultLayers = 3
 
+    /// The most boxes `image.locate` returns (its descriptor's `count` maximum).
+    public static let maxBoxes = 8
+
+    /// The helper the mock names for a matte's subject (Image §3.3): a stand-in for a segmenter beside a matting model.
+    public static let segmenter = ModelOffer(id: "mock-segmenter", title: "Mock segmenter", license: mockLicense,
+                                             memoryClass: .small, speedClass: .fast, qualityTiers: [.draft, .standard, .best])
+
     /// The operations whose prompts the mock can enhance: those whose vocabulary has `prompt_enhance`.
     static let enhanceable: [String] = ImageProfile.operations.operations
         .filter { $0.value.vocabulary.contains(ImageProfile.Param.promptEnhance) }.keys.sorted()
@@ -94,6 +107,10 @@ public struct MockImageEngine: MediaEngine {
                 properties[ImageProfile.Param.output] = .object(output)
             }
         }
+        if operation == ImageProfile.locate, case .object(var count)? = properties[ImageProfile.Param.count] {
+            count["maximum"] = .number(Double(maxBoxes))
+            properties[ImageProfile.Param.count] = .object(count)
+        }
         if case .object(var target)? = properties[ImageProfile.Param.targetOperation] {
             target["enum"] = .array(enhanceable.map { .string($0) })
             target["pattern"] = nil
@@ -109,6 +126,22 @@ public struct MockImageEngine: MediaEngine {
                                  adapters: operation == "image.generate" ? adapters : nil,
                                  maxAdapters: operation == "image.generate" ? 2 : nil)]
         if operation == "image.enhance_prompt" { models = [enhancer] }
+        if operation == ImageProfile.matte {
+            // §3.3: the default takes a subject either way; the plain offer takes none.
+            models[0].supports = [ImageProfile.SupportsKey.subject: .array(ImageProfile.subjectForms.map { .string($0) })]
+            models.append(ModelOffer(id: "mock-matte-plain", title: "Mock matte, no subject", license: mockLicense, memoryClass: .small,
+                                     speedClass: .fast, qualityTiers: [.draft, .standard, .best],
+                                     notes: "Cuts out everything that stands out; takes no subject."))
+        }
+        if operation == ImageProfile.locate {
+            // §3.4: the default returns up to maxBoxes scored boxes; the pointer returns one, unscored and unseeded.
+            models[0].limits = .init(maxCount: maxBoxes)
+            models.append(ModelOffer(id: "mock-pointer", title: "Mock pointer", license: mockLicense, memoryClass: .small,
+                                     speedClass: .fast, qualityTiers: [.draft, .standard, .best],
+                                     notes: "Returns the one largest shape, without a score.",
+                                     supports: [ImageProfile.SupportsKey.scores: false, "seed": false],
+                                     limits: .init(maxCount: 1)))
+        }
         if operation == "image.generate" {
             models.append(ModelOffer(id: "mock-research", title: "Mock research model", license: researchLicense,
                                      memoryClass: .large, speedClass: .slow, qualityTiers: [.best], namedOnly: true,
@@ -142,7 +175,7 @@ public struct MockImageEngine: MediaEngine {
          "image.extend": "Extend canvas", "image.upscale": "Upscale", "image.restore": "Restore", "image.relight": "Relight",
          "image.colorize": "Colorize", "image.matte": "Select subject", "image.segment": "Select by prompt",
          "image.describe": "Describe", "image.score": "Quality score", "image.enhance_prompt": "Enhance prompt",
-         "image.decompose": "Decompose into layers"][op] ?? op
+         "image.decompose": "Decompose into layers", "image.locate": "Locate"][op] ?? op
     }
 
     static func ui(_ name: String, order: Int) -> [String: JSONValue] {
@@ -359,7 +392,19 @@ public struct MockImageEngine: MediaEngine {
 
         case "image.matte":
             let input = try loadImage("image")
-            let mask = Self.subjectMask(input)
+            var mask = Self.subjectMask(input)
+            // §3.3: with a subject, the matte only where the subject is.
+            if let subject = ImageSubject(context.param(ImageProfile.Param.subject)) {
+                mask = Self.keep(mask, width: input.width, height: input.height, subject: subject)
+                effective[ImageProfile.Param.subject] = subject.json
+                helpers.append(HelperRef(id: Self.segmenter.id, title: Self.segmenter.title, license: Self.segmenter.license,
+                                         role: ImageProfile.HelperRole.subject))
+                if !mask.contains(where: { $0 > 0 }) {
+                    warnings.append(Warning(code: ImageProfile.WarningCode.nothingFound,
+                                            message: "The subject selects nothing the matte covers; the mask is empty.",
+                                            param: ImageProfile.Param.subject))
+                }
+            }
             let wanted = context.param("outputs")?.arrayValue?.compactMap(\.stringValue) ?? ["mask", "extract"]
             if wanted.contains("mask") {
                 let url = out.appendingPathComponent("mask.png")
@@ -387,6 +432,23 @@ public struct MockImageEngine: MediaEngine {
                 try Raster.writeGreyPNG(mask, width: input.width, height: input.height, to: url)
                 outputs.append(.file(url, name: "masks", kind: .mask, mediaType: "image/png", width: input.width, height: input.height))
             }
+
+        case ImageProfile.locate:
+            let input = try loadImage("image")
+            let count = context.param(ImageProfile.Param.count)?.intValue ?? 1
+            let scored = context.model.supports(ImageProfile.SupportsKey.scores)?.boolValue ?? true
+            let label = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+            let shapes = Self.shapes(Self.subjectMask(input), width: input.width, height: input.height)
+            let total = Double(max(1, shapes.reduce(0) { $0 + $1.pixels }))
+            let found = shapes.prefix(count).map { shape in
+                LocatedBox(box: SubjectBox(x: Double(shape.x0) / Double(input.width), y: Double(shape.y0) / Double(input.height),
+                                           width: Double(shape.x1 - shape.x0) / Double(input.width),
+                                           height: Double(shape.y1 - shape.y0) / Double(input.height)),
+                           label: label.isEmpty ? nil : label,
+                           score: scored ? (Double(shape.pixels) / total * 1000).rounded() / 1000 : nil)
+            }
+            effective[ImageProfile.Param.count] = .number(Double(count))
+            outputs.append(.data(.array(found.map(\.json)), name: ImageProfile.Output.boxes))
 
         case "image.describe":
             let input = try loadImage("image")
@@ -422,7 +484,8 @@ public struct MockImageEngine: MediaEngine {
         }
         return RunOutput(outputs: outputs, effective: effective,
                          seed: ["image.generate", "image.edit", "image.fill", "image.relight", "image.colorize", "image.extend",
-                                "image.enhance_prompt", "image.decompose"].contains(context.operation) ? seed : nil,
+                                "image.enhance_prompt", "image.decompose"].contains(context.operation)
+                             || (context.operation == ImageProfile.locate && context.model.usesSeed) ? seed : nil,
                          warnings: warnings, helpers: helpers,
                          revisions: Dictionary(context.adapters.map { ($0.id, Self.adapterRevision) }, uniquingKeysWith: { a, _ in a }))
     }
@@ -493,6 +556,58 @@ public struct MockImageEngine: MediaEngine {
             }
         }
         return mask
+    }
+
+    /// One connected shape of a mask: its pixel bounds (`x1` and `y1` one past the last) and how many pixels it has.
+    struct Shape { var x0: Int, y0: Int, x1: Int, y1: Int, pixels: Int }
+
+    /// Labels a mask's connected shapes (4-connected, white pixels): each pixel's shape index, or -1 for black.
+    static func label(_ mask: [UInt8], width: Int, height: Int) -> (labels: [Int], shapes: [Shape]) {
+        var labels = [Int](repeating: -1, count: mask.count), shapes: [Shape] = [], stack: [Int] = []
+        for start in mask.indices where mask[start] > 0 && labels[start] < 0 {
+            let id = shapes.count
+            var shape = Shape(x0: width, y0: height, x1: 0, y1: 0, pixels: 0)
+            labels[start] = id
+            stack.append(start)
+            while let i = stack.popLast() {
+                let x = i % width, y = i / width
+                shape.x0 = min(shape.x0, x); shape.y0 = min(shape.y0, y)
+                shape.x1 = max(shape.x1, x + 1); shape.y1 = max(shape.y1, y + 1)
+                shape.pixels += 1
+                for (nx, ny) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] where nx >= 0 && ny >= 0 && nx < width && ny < height {
+                    let n = ny * width + nx
+                    if mask[n] > 0, labels[n] < 0 { labels[n] = id; stack.append(n) }
+                }
+            }
+            shapes.append(shape)
+        }
+        return (labels, shapes)
+    }
+
+    /// A mask's shapes of at least four pixels, largest first (ties: the one found first, reading rows).
+    static func shapes(_ mask: [UInt8], width: Int, height: Int) -> [Shape] {
+        label(mask, width: width, height: height).shapes.enumerated().filter { $0.element.pixels >= 4 }
+            .sorted { $0.element.pixels != $1.element.pixels ? $0.element.pixels > $1.element.pixels : $0.offset < $1.offset }
+            .map(\.element)
+    }
+
+    /// A matte kept to its subject (Image §3.3): inside the box, or the shapes an include point sits on that no exclude
+    /// point does.
+    static func keep(_ mask: [UInt8], width: Int, height: Int, subject: ImageSubject) -> [UInt8] {
+        var out = mask
+        switch subject {
+        case .box(let box):
+            let (x0, y0, x1, y1) = box.pixels(width: width, height: height)
+            for y in 0..<height { for x in 0..<width where x < x0 || x >= x1 || y < y0 || y >= y1 { out[y * width + x] = 0 } }
+        case .points(let points):
+            let labels = label(mask, width: width, height: height).labels
+            func shape(_ p: ImagePoint) -> Int {
+                labels[min(height - 1, Int(p.y * Double(height))) * width + min(width - 1, Int(p.x * Double(width)))]
+            }
+            let wanted = Set(points.filter(\.include).map(shape)).subtracting(points.filter { !$0.include }.map(shape)).subtracting([-1])
+            for i in out.indices where !wanted.contains(labels[i]) { out[i] = 0 }
+        }
+        return out
     }
 
     static func segmentMask(width: Int, height: Int, points: [JSONValue], grow: Double) -> [UInt8] {

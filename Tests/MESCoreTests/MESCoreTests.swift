@@ -121,7 +121,7 @@ struct MESCoreTests {
         let canonical = try MESJSON.decoder.decode(ImageProfile.Table.self, from: Data(contentsOf:
             schemas.appendingPathComponent("profiles/image/operations.json")))
         #expect(ImageProfile.operations == canonical)
-        #expect(ImageProfile.operations.operations.count == 15)
+        #expect(ImageProfile.operations.operations.count == 16)
         #expect(ImageProfile.operations.operations["image.fill"]?.preservesUnmasked == true)
     }
 

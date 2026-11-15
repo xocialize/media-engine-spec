@@ -110,19 +110,23 @@ enum ImageTests {
             let job = try await p.succeed(withImage(p, d, Fixtures.displayP3PNG()))
             try check(job.warnings.contains { $0.code == ImageProfile.WarningCode.colorConverted },
                       "no color_converted warning (warnings: \(job.warnings.map(\.code)))")
-            let out = try DecodedImage(try await p.output(job).1)
+            // A colour output carries the tag; a mask is grey and has none to carry (a matte's mask comes before its extract).
+            guard let colour = job.result?.outputs.first(where: { $0.kind == .image }) else {
+                await p.confirm(job)
+                return Note("\(d.operation) returns masks only, which carry no colour profile; the warning was checked.")
+            }
+            let out = try DecodedImage(try await p.output(job, colour.index).1)
             try check(out.profile?.localizedCaseInsensitiveContains("sRGB") == true, "the output is tagged \(out.profile ?? "with no profile"), not sRGB")
             await p.confirm(job)
             return nil
         },
         ConformanceTest("IMAGE-007", "The seed is reported, and the same seed reproduces the result", spec: "Image §2",
-                        applies: { p in
-                            p.operations.contains { $0.params["properties"]?["seed"] != nil && p.minimalRequest($0) != nil }
-                                ? nil : "no operation takes a seed"
-                        }) { p in
-            let d = p.operations.first { $0.params["properties"]?["seed"] != nil && p.minimalRequest($0) != nil }!
-            var request = p.minimalRequest(d)!
-            request.params = ["seed": 4242]
+                        applies: { p in seeded(p) == nil ? "no Image operation the suite can drive takes a seed" : nil }) { p in
+            // An Image operation only: the other profiles have their own seed tests, and a request built here for another
+            // profile's operation lacks what that profile needs (AB-A-0280). The seed joins the request's parameters.
+            let (d, base) = seeded(p)!
+            var request = base
+            request.params = (request.params ?? [:]).merging(["seed": 4242]) { $1 }
             let a = try await p.succeed(request), b = try await p.succeed(request)
             try check(a.result?.provenance.seed == 4242, "provenance.seed is \(a.result?.provenance.seed.map(String.init) ?? "missing"), not 4242")
             let same = a.result?.outputs.first?.sha256 == b.result?.outputs.first?.sha256
@@ -337,7 +341,197 @@ enum ImageTests {
             }
             return Note(text + ".")
         },
+        ConformanceTest("IMAGE-017", "locate returns boxes inside the image, at most count, best first; nothing found is an empty list, a success that warns nothing_found",
+                        spec: "Image §3.4", applies: offers(ImageProfile.locate)) { p in
+            let d = p.descriptor(ImageProfile.locate)!
+            let countSchema = d.params["properties"]?[ImageProfile.Param.count]
+            let asked = countSchema.map { min(2, $0["maximum"]?.intValue ?? 2) }
+            var notes: [String] = []
+            for (picture, what, count) in [(Fixtures.twoBalls(), "two balls", asked), (Fixtures.twoBalls(), "two balls, count 1", countSchema.map { _ in 1 }),
+                                           (Fixtures.blank(), "a blank picture", asked)] {
+                var request = locateRequest(p, d, picture, prompt: "the balls")
+                if let count { request.params = (request.params ?? [:]).merging([ImageProfile.Param.count: .number(Double(count))]) { $1 } }
+                let job = try await p.succeed(request)
+                let boxes = try await located(p, job)
+                await p.confirm(job)
+                for (i, found) in boxes.enumerated() {
+                    try check(found.box.problem == nil, "\(what): box \(i) isn't inside the image with some area: \(found.json)")
+                }
+                try check(boxes.count <= (count ?? 1), "\(what): \(boxes.count) boxes came back for a count of \(count ?? 1)")
+                let scores = boxes.compactMap(\.score)
+                try check(scores.isEmpty || scores.count == boxes.count, "\(what): some boxes carry a score and some don't")
+                try check(zip(scores, scores.dropFirst()).allSatisfy { $0 >= $1 }, "\(what): the boxes aren't in descending score: \(scores)")
+                if let model = d.models.first(where: { $0.id == job.plan?.model.id }), !boxes.isEmpty {
+                    let states = model.supports(ImageProfile.SupportsKey.scores)?.boolValue ?? true
+                    try check(states == !scores.isEmpty, "\(what): \(model.id) \(states ? "gives scores (supports.scores)" : "says scores: false"), but its boxes \(scores.isEmpty ? "have none" : "carry them")")
+                }
+                if let count {
+                    try check(job.result?.effective[ImageProfile.Param.count]?.intValue == count, "\(what): effective.count isn't the \(count) asked for")
+                }
+                let warned = job.warnings.contains { $0.code == ImageProfile.WarningCode.nothingFound }
+                try check(warned == boxes.isEmpty, boxes.isEmpty ? "\(what): an empty list without the nothing_found warning"
+                          : "\(what): nothing_found beside \(boxes.count) boxes")
+                notes.append("\(what): \(boxes.count)")
+            }
+            return Note("boxes returned: " + notes.joined(separator: "; ") + ".")
+        },
+        ConformanceTest("IMAGE-018", "locate finds the one obvious thing: the best box for a red ball on white overlaps the ball's by at least half",
+                        spec: "Image §3.4", applies: offers(ImageProfile.locate)) { p in
+            let d = p.descriptor(ImageProfile.locate)!
+            var notes: [String] = []
+            // The offer the engine chooses, then each other offer a client may name.
+            for model in [nil] + d.models.filter({ $0.namedOnly != true }).map({ Optional($0.id) }) {
+                var request = locateRequest(p, d, Fixtures.ball(), prompt: "the red ball")
+                request.model = model ?? request.model
+                let job = try await p.succeed(request)
+                let boxes = try await located(p, job)
+                await p.confirm(job)
+                let ran = job.plan?.model.id ?? model ?? "the default"
+                guard let best = boxes.first else { throw Failure("\(ran) found nothing in a picture of one red ball on white") }
+                let overlap = best.box.overlap(Fixtures.ballBox)
+                try check(overlap >= 0.5, "\(ran)'s best box \(best.json) overlaps the ball's \(Fixtures.ballBox.json) by \(String(format: "%.2f", overlap)) (IoU), under 0.5")
+                let line = "\(ran): IoU \(String(format: "%.2f", overlap))"
+                if !notes.contains(line) { notes.append(line) }
+            }
+            return Note(notes.joined(separator: "; ") + ".")
+        },
+        ConformanceTest("IMAGE-019", "locate refuses a request without a prompt (400), and a count above the descriptor's maximum or a named offer's max_count (422 out_of_limits)",
+                        spec: "Image §3.4, Base §6.4", applies: offers(ImageProfile.locate)) { p in
+            let d = p.descriptor(ImageProfile.locate)!
+            var request = locateRequest(p, d, Fixtures.ball(), prompt: "the red ball")
+            var without = request
+            without.inputs?[ImageProfile.Input.prompt] = nil
+            try expect(try await p.wire.json("POST", "jobs", without), 400, code: "invalid_request", "locate without a prompt", schemas: p.schemas)
+            var skipped: [String] = []
+            guard let countSchema = d.params["properties"]?[ImageProfile.Param.count] else { return Note("locate declares no count.") }
+            if let most = countSchema["maximum"]?.intValue {
+                request.params = [ImageProfile.Param.count: .number(Double(most + 1))]
+                try expect(try await p.wire.json("POST", "jobs", request), 422, code: "out_of_limits", "count \(most + 1), above the maximum \(most)", schemas: p.schemas)
+            } else {
+                skipped.append("locate declares no count maximum")
+            }
+            let most = countSchema["maximum"]?.intValue ?? 64
+            if let m = d.models.first(where: { ($0.limits?.maxCount ?? .max) < most }), let own = m.limits?.maxCount {
+                request.model = m.id
+                request.params = [ImageProfile.Param.count: .number(Double(own + 1))]
+                try expect(try await p.wire.json("POST", "jobs", request), 422, code: "out_of_limits",
+                           "count \(own + 1) to \(m.id), whose max_count is \(own)", schemas: p.schemas)
+            } else {
+                skipped.append("no offer has a max_count under the descriptor's")
+            }
+            return skipped.isEmpty ? nil : Note(skipped.joined(separator: "; ") + ".")
+        },
+        ConformanceTest("IMAGE-020", "matte with a subject covers that subject alone: a box or points on one of two balls leaves the other out of the mask and the extract; effective.subject says what ran",
+                        spec: "Image §3.3", applies: takesSubject) { p in
+            let d = p.descriptor(ImageProfile.matte)!
+            let declared = d.params["properties"]?[ImageProfile.Param.outputs] != nil
+            var ran: [String] = []
+            for m in d.models where m.namedOnly != true {
+                for form in subjectForms(m) {
+                    let subject: ImageSubject = form == "box" ? .box(Fixtures.leftBallBox) : .points([Fixtures.leftBallPoint, Fixtures.rightBallPoint])
+                    var request = withImage(p, d, Fixtures.twoBalls())
+                    request.model = m.id
+                    var params: [String: JSONValue] = [ImageProfile.Param.subject: subject.json]
+                    if declared { params[ImageProfile.Param.outputs] = ["mask", "extract"] }
+                    request.params = (request.params ?? [:]).merging(params) { $1 }
+                    let job = try await p.succeed(request)
+                    for output in job.result?.outputs ?? [] {
+                        let image = try DecodedImage(try await p.output(job, output.index).1)
+                        try check(image.width == 256 && image.height == 128, "\(m.id), \(form): \(output.name) is \(image.width)×\(image.height), not 256×128")
+                        // A mask's level is its grey; an extract's is its alpha.
+                        let channel = output.kind == .mask ? 0 : 3
+                        let kept = image.mean(channel: channel, in: Fixtures.leftBallCore), other = image.mean(channel: channel, in: Fixtures.rightBallCore)
+                        try check(kept >= 128, "\(m.id), \(form): the \(output.name) doesn't cover the subject (\(Int(kept))/255 over the left ball)")
+                        try check(other <= 12, "\(m.id), \(form): the \(output.name) covers the other ball (\(Int(other))/255 over it); a subject keeps the one")
+                    }
+                    try check(ImageSubject(job.result?.effective[ImageProfile.Param.subject]) == subject,
+                              "\(m.id), \(form): effective.subject isn't the subject sent: \(job.result?.effective[ImageProfile.Param.subject].map { "\($0)" } ?? "missing")")
+                    try check(!job.warnings.contains { $0.code == ImageProfile.WarningCode.nothingFound }, "\(m.id), \(form): nothing_found beside a covered subject")
+                    await p.confirm(job)
+                    ran.append("\(m.id) \(form)")
+                }
+            }
+            try check(!ran.isEmpty, "no offer a client may name without it being named_only takes a subject")
+            return Note("ran: " + ran.joined(separator: ", ") + ".")
+        },
+        ConformanceTest("IMAGE-021", "matte's subject is checked: both forms, an empty one, a box outside the image or without area, and points without an include are 400; a form the offer doesn't list is 422",
+                        spec: "Image §3.3, Base §6.4", applies: takesSubject) { p in
+            let d = p.descriptor(ImageProfile.matte)!
+            let taker = d.models.first { !subjectForms($0).isEmpty }!
+            var request = withImage(p, d, Fixtures.twoBalls())
+            request.model = taker.id
+            let box = Fixtures.leftBallBox.json, point = Fixtures.leftBallPoint.json
+            let malformed: [(String, JSONValue)] = [
+                ("a box and points", ["box": box, "points": [point]]),
+                ("an empty subject", [:]),
+                ("a box past the right edge", ["box": ["x": 0.8, "y": 0.1, "width": 0.4, "height": 0.5]]),
+                ("a box without area", ["box": ["x": 0.2, "y": 0.2, "width": 0, "height": 0.5]]),
+                ("a box missing its height", ["box": ["x": 0.2, "y": 0.2, "width": 0.3]]),
+                ("points with no include", ["points": [Fixtures.rightBallPoint.json]]),
+                ("a point outside the image", ["points": [["x": 1.2, "y": 0.5, "label": "include"]]]),
+                ("no points", ["points": []]),
+            ]
+            for (what, subject) in malformed {
+                request.params = [ImageProfile.Param.subject: subject]
+                try expect(try await p.wire.json("POST", "jobs", request), 400, code: "invalid_request", "a subject with \(what)", schemas: p.schemas)
+            }
+            // A form an offer doesn't list, to that offer.
+            for form in ImageProfile.subjectForms {
+                guard let m = d.models.first(where: { !subjectForms($0).contains(form) }) else { continue }
+                request.model = m.id
+                request.params = [ImageProfile.Param.subject: form == "box" ? ["box": box] : ["points": [point]]]
+                let reply = try await p.wire.json("POST", "jobs", request)
+                if reply.status == 201, let job = try? reply.decode(Job.self) { _ = try? await p.wire.send("DELETE", "jobs/\(job.id)") }
+                try expect(reply, 422, code: "unsupported_parameter", "a subject \(form) to \(m.id), which lists \(subjectForms(m))", schemas: p.schemas)
+                return nil
+            }
+            return Note("every matte offer takes both forms, so the gate's refusal wasn't sent.")
+        },
     ]
+
+    /// An Image operation that takes a seed and that the suite can drive, with its minimal request (IMAGE-007).
+    static func seeded(_ p: Probe) -> (Descriptor, JobRequest)? {
+        for d in p.operations where d.profile == ImageProfile.id && d.params["properties"]?["seed"] != nil {
+            if let request = p.minimalRequest(d) { return (d, request) }
+        }
+        return nil
+    }
+
+    /// A locate request for a picture and what to find in it (Image §3.4).
+    static func locateRequest(_ p: Probe, _ d: Descriptor, _ image: Data, prompt: String) -> JobRequest {
+        var request = withImage(p, d, image)
+        request.inputs?[ImageProfile.Input.prompt] = .text(prompt)
+        return request
+    }
+
+    /// A locate job's `boxes`: one data output of that name, matching the vocabulary's `boxes`.
+    static func located(_ p: Probe, _ job: Job) async throws -> [LocatedBox] {
+        guard let output = job.result?.outputs.first(where: { $0.name == ImageProfile.Output.boxes }) else {
+            throw Failure("no output named boxes (outputs: \(job.result?.outputs.map(\.name) ?? []))")
+        }
+        try check(output.kind == .data, "boxes is \(output.kind.rawValue), not data")
+        let value: JSONValue
+        if let inline = output.value { value = inline } else {
+            value = try MESJSON.decoder.decode(JSONValue.self, from: try await p.output(job, output.index).1)
+        }
+        try p.schemas.require(value, "profiles/image/vocabulary.schema.json#/$defs/boxes", "boxes")
+        guard let boxes = LocatedBox.list(value) else { throw Failure("boxes isn't a list of boxes: \(value)") }
+        return boxes
+    }
+
+    /// The forms of subject an offer of matte takes (`supports.subject`, Image §3.3).
+    static func subjectForms(_ m: ModelOffer) -> [String] {
+        m.supports(ImageProfile.SupportsKey.subject)?.arrayValue?.compactMap(\.stringValue) ?? []
+    }
+
+    /// Applies when matte takes a `subject` and an offer lists a form of it.
+    static let takesSubject: @Sendable (Probe) -> String? = { p in
+        guard let d = p.descriptor(ImageProfile.matte) else { return "the engine doesn't offer image.matte" }
+        guard d.params["properties"]?[ImageProfile.Param.subject] != nil, d.models.contains(where: { !subjectForms($0).isEmpty }) else {
+            return "image.matte takes no subject (no offer has supports.subject)"
+        }
+        return nil
+    }
 
     /// A decompose request with just the image (no plan), so the engine chooses or follows `layer_count`, at `draft`
     /// where offered: decompose models are slow, and a conformance probe needs the shape of the result, not its finish.

@@ -1,0 +1,12 @@
+{
+  "operation": "image.locate",
+  "inputs": {
+    "image": {
+      "upload": "upl_c7"
+    },
+    "prompt": "the character's head including the hair"
+  },
+  "params": {
+    "count": 1
+  }
+}

@@ -157,7 +157,10 @@ extension BaseTests {
                         }) { p in
             let d = p.operations.first { d in p.minimalRequest(d) != nil && d.models.contains { $0.license.needsUserAcceptance } }!
             let m = d.models.first { $0.license.needsUserAcceptance }!
-            var r = d.profile == VideoProfile.id ? VideoTests.request(p, d, m) : p.minimalRequest(d)!
+            // A request the named offer can serve: Audio's and Video's are built from what it supports (a described-only
+            // separator gets a description, AB-A-0273); the others' minimal request serves any offer.
+            var r = d.profile == VideoProfile.id ? VideoTests.request(p, d, m)
+                : d.profile == AudioProfile.id ? try await AudioTests.request(p, d, m) : p.minimalRequest(d)!
             r.model = m.id
             if let q = d.params["properties"]?["quality"], q != .null { r.params = (r.params ?? [:]).merging(["quality": .string(VideoTests.tier(m).rawValue)]) { $1 } }
             var without = r

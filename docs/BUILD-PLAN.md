@@ -773,6 +773,52 @@ Minor releases (Base 0.1 gains optional fields; old engines and clients still va
     engine that centres and scales a part fails MESH-013 and MESH-014 alone. Not run here: Gaea's host and
     HairDeck against the suite (Gaea 1.7.0 adopts this release; it needs `effective.background` for MESH-016).
 
+- **`v0.15.0`** (2026-11-15; Gaea's AB-A-0291 and AB-A-0292, the operator's decisions of that day, asked by mlx-3d in
+  AB-A-0279): **where something is in a picture, and one subject cut out.**
+  - **`image.locate`** ([RFC 0010](../rfcs/0010-image-locate.md), Image §3.4): `image` and a required `prompt` give
+    `boxes`, a `data` output whose value is a list of `{x, y, width, height, label?, score?}`, best first, at most
+    `count` (1 to 64, default 1). An empty list is a success with the warning `nothing_found`. `supports.scores: false`
+    says an offer gives no scores; `limits.max_count` says how many boxes it returns. Image §1.11 states boxes and
+    points once: shares of the upright image from its top-left corner, as `image.segment`'s points and Mesh's
+    `subject_box` already were.
+  - **`subject` on `image.matte`** ([RFC 0011](../rfcs/0011-matte-subject.md), Image §3.3): `{box}` or `{points}`, one
+    form. The mask and the extract cover that subject alone; without it nothing changes. Gate `supports.subject`
+    (`box`, `points`); a malformed subject is 400 ahead of the schema; a segmenter beside the matting model is a
+    helper with the role `subject`; a subject that selects nothing succeeds with `nothing_found`.
+  - **MESKit:** `LocatedBox`, `JobResult.boxes`, `ImageSubject`, `ImagePoint`, `SubjectBox.overlap` / `.clipped`
+    (MESCore); `ImageProfileRules.finish`, which keeps every engine's boxes inside the image, best first and at most
+    `count`, and warns `nothing_found`; the subject's gate and `RunContext.subject` (MESEngineCore); the mock's
+    `mock-pointer` and `mock-matte-plain`; MESFormsUI's `points` widget and a matte form that follows the offers. Image
+    has a `supports.schema.json` now.
+  - **Conformance:** IMAGE-017 to IMAGE-021. The suite makes two more pictures: two balls on white, and a plain white
+    one.
+  - **Suite fixes.** IMAGE-007 runs on an Image operation and keeps the request's own parameters (AB-A-0280: on a
+    server whose only seeded operation was `mesh.generate_part` it sent no `subject_box`, and failed Image for an
+    engine with no Image offers). A minimal request gives `audio.separate` a description where its offers separate
+    only by one, and names the model where an operation's every offer is `named_only`; BASE-019 builds an Audio
+    request from the named offer (AB-A-0273). IMAGE-006 reads the colour profile from a colour output, not a mask.
+  - **Base §7.1:** a job request with a member Base doesn't define is 400 `invalid_request` naming it, never accepted
+    and dropped (AB-A-0245: `model_params` beside `params` ran with defaults). `JobRequest.unknownField(in:)`;
+    BASE-021 sends one.
+  - **Mesh §1.3** says the object's front faces +Z, its own front, and no longer that the picture's view is what a
+    camera on +Z sees (AB-A-0264; RFC 0007's history has the measurement).
+  - **Source changes for consumers:** `FieldWidget` gains `.points` (an exhaustive `switch` over it needs the case);
+    `ImageProfile.operations` has a sixteenth operation, and `image.matte`'s vocabulary has `subject`, so an engine
+    that builds a descriptor per table entry and offers every vocabulary parameter must offer `subject` only where an
+    offer has `supports.subject`. Gaea's example plugin URLs in the mocks name `xocialize-code` (AB-A-0221).
+  - 209 tests pass (193 before); `tools/validate.py` OK with 65 examples; `tools/test_validator.py` 142/142; the mock
+    conforms with 115 passed, 6 skipped; `tools/smoke-cli.sh` locates and cuts out a subject end to end; release build
+    green. An engine that boxes the whole picture fails IMAGE-018 alone, and one that ignores a subject fails IMAGE-020
+    alone. Not run here: a real locating model (none is ported), Gaea's host, and the Forge pack's BiRefNet and SAM 2.1
+    through pixel-agency-normalizer v0.4.0.
+
+## Next: Image after 0.1
+
+- **A model for `image.locate`:** Open Vision Banana 4B needs an MLX port (mlx-image); mlx-3d's twelve pictures with
+  reference boxes are the yardstick (RFC 0010). Gaea's demo plugin carries a stand-in meanwhile.
+- **A subject in words** on `image.matte` waits for that model: a client asks `image.locate` and sends the box.
+- **A box refined by exclude points** (both forms of `subject` at once) is additive when a client needs it.
+
 ## Next: Mesh after 0.1
 
 - **Gaea's plugins** (AB-T-0467): TRELLIS.2 as a `mesh.generate` offer (Y-up export, placement, the attribution, the

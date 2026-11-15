@@ -366,6 +366,9 @@ Rules:
 - **201,** with the Job snapshot and `Location: {path}/jobs/{id}`.
 - **400** `invalid_request` for a malformed request, including one that breaks its descriptor's structure: a
   required input missing, fewer values than an input's `min`, or parameters the profile makes mutually exclusive.
+  A member the table above doesn't list is malformed too, with `param` naming it. An engine MUST NOT accept the
+  request and drop the member: a client that sent `model_params` beside `params` would believe it had been used. A
+  model's own values go in `extensions` (§6.2).
 - **422** for a well-formed request the engine can't accept. Codes: `out_of_limits`, `unsupported_parameter`,
   `policy_unmet`, `input_invalid` (§12).
 - **429** `busy`, with `Retry-After`, when the client's queue limit is reached.

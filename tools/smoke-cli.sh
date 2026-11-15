@@ -1,6 +1,6 @@
 #!/bin/zsh
 # R0c exit check: `mes` against the mock engine end to end — discovery, pairing, generate → matte → fill (each
-# output feeding the next), download and confirm; then Audio 0.1 — a designed voice kept as an asset, speech streamed
+# output feeding the next), locate and a matte with a subject (RFCs 0010, 0011), download and confirm; then Audio 0.1 — a designed voice kept as an asset, speech streamed
 # with it (the chunks written as they arrive equal the finished output), a preset voice, the asset deleted, the take
 # separated into stems, and into a described sound and the rest; then Video
 # 0.1 — a clip generated under a licence its users accept, refused without that acceptance, then interpolated; then
@@ -48,6 +48,17 @@ generated=$(grep '^saved ' "$work/gen.txt" | head -1 | cut -c7-)
 step "mes run image.matte (the generated image as input)"
 mes run image.matte -i image="$generated" -o "$work/out" | tee "$work/matte.txt"
 mask=$(grep '^saved ' "$work/matte.txt" | head -1 | cut -c7-)
+
+step "mes run image.locate (RFC 0010): where the lit part of the picture is, as boxes"
+mes run image.locate -i image="$generated" -i prompt="the lighthouse" -p count=2 -o "$work/out" | tee "$work/locate.txt"
+grep -q '"width"' "$work/locate.txt"
+
+step "mes run image.matte with a subject box (RFC 0011): the left half's subject alone; a subject to the plain offer is refused"
+mes run image.matte -i image="$generated" -p subject='{"box":{"x":0,"y":0,"width":0.5,"height":1}}' -o "$work/subject" | tee "$work/subject.txt"
+grep -q 'saved ' "$work/subject.txt"
+if mes run image.matte -i image="$generated" -p subject='{"box":{"x":0,"y":0,"width":0.5,"height":1}}' --model mock-matte-plain -o "$work/subject" \
+  > "$work/subject-refused.txt" 2>&1; then print "a subject to an offer that takes none should be refused"; exit 1; fi
+grep -q "unsupported_parameter" "$work/subject-refused.txt" && print "refused: unsupported_parameter"
 
 step "mes run image.fill (image + mask + prompt), kept on the engine"
 mes run image.fill -i image="$generated" -i mask="$mask" -i prompt="clear sky" -o "$work/fill" --no-confirm \

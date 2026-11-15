@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MES Image 0.1 — what each offer supports (spec/profiles/image.md §2.1)",
+  "description": "Base §6.4: supports on an Image model offer, with the keys Base and the Image profile define, typed. One definition serves every Image operation: a key means something only on the operations §2.1 names.",
+  "$defs": {
+    "offer_supports": {
+      "type": "object",
+      "propertyNames": { "pattern": "^([a-z][a-z0-9_]*|x-[a-z0-9]+\\.[a-z0-9_]+)$" },
+      "description": "Unknown x- keys are allowed; clients ignore keys they don't know.",
+      "properties": {
+        "stream": { "type": "boolean" },
+        "seed": { "type": "boolean" },
+        "voices": { "type": "integer", "minimum": 0 },
+        "watermark": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+        "negative_prompt": { "type": "boolean" },
+        "composite": { "type": "boolean" },
+        "subject": {
+          "description": "matte: the forms of subject the offer takes (§3.3). Absent: none.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "vocabulary.schema.json#/$defs/subject_form" }
+        },
+        "scores": {
+          "description": "locate: whether each box carries a score (§3.4). Absent: true.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": { "description": "an x-<vendor>.<name> key" }
+    }
+  }
+}

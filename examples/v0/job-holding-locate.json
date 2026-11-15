@@ -1,0 +1,81 @@
+{
+  "id": "job_01JE01",
+  "operation": "image.locate",
+  "state": "holding",
+  "outcome": "succeeded",
+  "plan": {
+    "model": {
+      "id": "demo-locate",
+      "title": "Demo locator",
+      "license": {
+        "spdx": "Apache-2.0",
+        "commercial_use": true,
+        "terms_url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    "effective": {
+      "quality": "standard",
+      "count": 1
+    }
+  },
+  "warnings": [],
+  "result": {
+    "outputs": [
+      {
+        "index": 0,
+        "name": "boxes",
+        "kind": "data",
+        "media_type": "application/json",
+        "bytes": 121,
+        "sha256": "2d3a79306224029b19498f90fd61411cef01008c0365afe329575cbb4f91601a",
+        "href": "/mes/v0/jobs/job_01JE01/outputs/0",
+        "value": [
+          {
+            "x": 0.31,
+            "y": 0.04,
+            "width": 0.38,
+            "height": 0.33,
+            "label": "the character's head including the hair",
+            "score": 0.94
+          }
+        ]
+      }
+    ],
+    "effective": {
+      "quality": "standard",
+      "count": 1,
+      "seed": 11
+    },
+    "provenance": {
+      "engine": {
+        "id": "eng_41c7e0",
+        "name": "Studio Gaea",
+        "implementation": "gaea-mes-media-server",
+        "version": "1.8.0"
+      },
+      "operation": "image.locate",
+      "profile_version": "0.1",
+      "model": {
+        "id": "demo-locate",
+        "title": "Demo locator",
+        "license": {
+          "spdx": "Apache-2.0",
+          "commercial_use": true,
+          "terms_url": "https://www.apache.org/licenses/LICENSE-2.0"
+        }
+      },
+      "seed": 11,
+      "timings": {
+        "received_at": "2026-11-15T16:00:00Z",
+        "queue_ms": 1,
+        "run_ms": 640
+      }
+    }
+  },
+  "retention": {
+    "outputs_expire_at": "2026-11-15T17:00:01Z",
+    "record_expires_at": "2026-11-16T16:00:01Z"
+  },
+  "created_at": "2026-11-15T16:00:00Z",
+  "updated_at": "2026-11-15T16:00:01Z"
+}

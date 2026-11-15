@@ -1,0 +1,309 @@
+{
+  "etag": "\"ops-dba9d93780fc\"",
+  "operations": [
+    {
+      "operation": "image.locate",
+      "profile": "image",
+      "profile_version": "0.1",
+      "title": "Locate",
+      "summary": "Where the things you name are in a picture, as boxes, best first.",
+      "inputs": [
+        {
+          "name": "image",
+          "kind": "image",
+          "required": true,
+          "max": 1,
+          "media_types": [
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+          ]
+        },
+        {
+          "name": "prompt",
+          "kind": "text",
+          "required": true
+        }
+      ],
+      "params": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16,
+            "default": 1,
+            "x-mes-ui": {
+              "label": "Most boxes",
+              "widget": "stepper",
+              "order": 0
+            }
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "x-mes-ui": {
+              "label": "Seed",
+              "widget": "seed",
+              "advanced": true
+            }
+          }
+        }
+      },
+      "outputs": [
+        {
+          "name": "boxes",
+          "kind": "data",
+          "media_types": [
+            "application/json"
+          ],
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "limits": {
+        "max_megapixels": 16,
+        "max_count": 16
+      },
+      "quality_tiers": [
+        "standard"
+      ],
+      "models": [
+        {
+          "id": "demo-locate",
+          "title": "Demo locator",
+          "license": {
+            "spdx": "Apache-2.0",
+            "commercial_use": true,
+            "terms_url": "https://www.apache.org/licenses/LICENSE-2.0"
+          },
+          "memory_class": "small",
+          "speed_class": "fast",
+          "quality_tiers": [
+            "standard"
+          ],
+          "default": true,
+          "limits": {
+            "max_count": 16
+          },
+          "notes": "A stand-in: boxes the shapes that stand out from the background. English prompts."
+        },
+        {
+          "id": "demo-pointer",
+          "title": "Demo pointer",
+          "license": {
+            "spdx": "Apache-2.0",
+            "commercial_use": true,
+            "terms_url": "https://www.apache.org/licenses/LICENSE-2.0"
+          },
+          "memory_class": "small",
+          "speed_class": "fast",
+          "quality_tiers": [
+            "standard"
+          ],
+          "supports": {
+            "scores": false,
+            "seed": false
+          },
+          "limits": {
+            "max_count": 1
+          },
+          "notes": "A stand-in that points at one thing, without a score."
+        }
+      ],
+      "remote": {
+        "possible": false
+      }
+    },
+    {
+      "operation": "image.matte",
+      "profile": "image",
+      "profile_version": "0.1",
+      "title": "Select subject",
+      "summary": "The main subject as a mask, and cut out; or the one subject you box or point at.",
+      "inputs": [
+        {
+          "name": "image",
+          "kind": "image",
+          "required": true,
+          "max": 1,
+          "media_types": [
+            "image/png",
+            "image/jpeg",
+            "image/heic"
+          ]
+        }
+      ],
+      "params": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "outputs": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "enum": [
+                "mask",
+                "extract"
+              ]
+            },
+            "x-mes-ui": {
+              "label": "Outputs",
+              "widget": "picker",
+              "order": 0
+            }
+          },
+          "subject": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "box"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "box": {
+                    "type": "object",
+                    "required": [
+                      "x",
+                      "y",
+                      "width",
+                      "height"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "width": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 1
+                      },
+                      "height": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 1
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "points"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "points": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "x",
+                        "y",
+                        "label"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "x": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "y": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "label": {
+                          "enum": [
+                            "include",
+                            "exclude"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ],
+            "x-mes-ui": {
+              "label": "Subject",
+              "order": 1,
+              "help": "Box the one thing to cut out, or put a point on it. Leave empty for the whole foreground."
+            }
+          }
+        }
+      },
+      "outputs": [
+        {
+          "name": "mask",
+          "kind": "mask",
+          "media_types": [
+            "image/png"
+          ],
+          "min": 0,
+          "max": 1
+        },
+        {
+          "name": "extract",
+          "kind": "image",
+          "media_types": [
+            "image/png"
+          ],
+          "min": 0,
+          "max": 1
+        }
+      ],
+      "limits": {
+        "max_megapixels": 16
+      },
+      "quality_tiers": [
+        "draft",
+        "standard",
+        "best"
+      ],
+      "models": [
+        {
+          "id": "birefnet-matte",
+          "title": "BiRefNet",
+          "license": {
+            "spdx": "MIT",
+            "commercial_use": true,
+            "terms_url": "https://huggingface.co/inclusionAI/Ming-Image-0.1-Design-Layer/blob/main/LICENSE"
+          },
+          "memory_class": "small",
+          "speed_class": "fast",
+          "quality_tiers": [
+            "draft",
+            "standard",
+            "best"
+          ],
+          "default": true,
+          "supports": {
+            "subject": [
+              "box",
+              "points"
+            ]
+          },
+          "notes": "With a subject, SAM 2.1 picks it out and the matte is kept where its mask is."
+        }
+      ],
+      "remote": {
+        "possible": false
+      }
+    }
+  ]
+}

@@ -161,7 +161,7 @@ enum BaseTests {
             await p.confirm(job)
             return nil
         },
-        ConformanceTest("BASE-021", "Request errors: 400 invalid_request, 404 unknown_operation, 422 unsupported_parameter, with valid error bodies",
+        ConformanceTest("BASE-021", "Request errors: 400 invalid_request (a malformed body, a member Base doesn't define, a missing input), 404 unknown_operation, 422 unsupported_parameter, with valid error bodies",
                         spec: "§7.1, §12", applies: needsOperation) { p in
             let (d, request) = p.baseOperation!
             let malformed = try await p.wire.send("POST", "jobs", headers: ["Content-Type": "application/json"], body: Data("{\"operation\":".utf8))
@@ -172,6 +172,13 @@ enum BaseTests {
             unknown.params = ["conformance_unknown_param": 1]
             try expect(try await p.wire.json("POST", "jobs", unknown), 422, code: "unsupported_parameter", "an undeclared parameter",
                        schemas: p.schemas)
+            // A member Base doesn't define is refused, not dropped (§7.1): the request is otherwise one the engine runs.
+            if case .object(var body) = try JSONValue(encoding: p.wire.jobDefaults?(request) ?? request) {
+                body["conformance_unknown_member"] = ["x": 1]
+                let reply = try await p.wire.send("POST", "jobs", headers: ["Content-Type": "application/json"], body: try MESJSON.encoder.encode(JSONValue.object(body)))
+                if reply.status == 201, let job = try? reply.decode(Job.self) { _ = try? await p.wire.send("DELETE", "jobs/\(job.id)") }
+                try expect(reply, 400, code: "invalid_request", "a request with a member Base doesn't define", schemas: p.schemas)
+            }
             if let required = d.inputs.first(where: \.required) {
                 var missing = request
                 missing.inputs?[required.name] = nil

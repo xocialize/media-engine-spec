@@ -97,6 +97,60 @@
         "raw": { "type": "number" }
       }
     },
+    "box": {
+      "description": "A rectangle of the upright image, in shares of it from its top-left corner (§1.11). x + width and y + height are at most 1, a rule the engine checks (400 invalid_request), since this schema subset can't add.",
+      "type": "object",
+      "required": ["x", "y", "width", "height"],
+      "additionalProperties": false,
+      "properties": {
+        "x": { "type": "number", "minimum": 0, "maximum": 1 },
+        "y": { "type": "number", "minimum": 0, "maximum": 1 },
+        "width": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+        "height": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }
+      }
+    },
+    "subject": {
+      "description": "matte: the one subject to cut out (§3.3), as a box around it or as points on and off it. One form, never both. Points need at least one include, a rule the engine checks (400 invalid_request). Gate: supports.subject.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["box"],
+          "additionalProperties": false,
+          "properties": { "box": { "$ref": "#/$defs/box" } }
+        },
+        {
+          "type": "object",
+          "required": ["points"],
+          "additionalProperties": false,
+          "properties": { "points": { "$ref": "#/$defs/points" } }
+        }
+      ]
+    },
+    "subject_form": { "enum": ["box", "points"] },
+    "locate_count": {
+      "description": "locate: the most boxes to return (§3.4). The descriptor narrows the maximum to what its offers allow.",
+      "type": "integer", "minimum": 1, "maximum": 64, "default": 1
+    },
+    "located_box": {
+      "description": "locate: one thing found (§3.4). x, y, width and height as box. label: what the box holds, in the prompt's words, where the model says. score: the model's confidence, 0 to 1, where the offer gives scores (supports.scores).",
+      "type": "object",
+      "required": ["x", "y", "width", "height"],
+      "additionalProperties": false,
+      "properties": {
+        "x": { "type": "number", "minimum": 0, "maximum": 1 },
+        "y": { "type": "number", "minimum": 0, "maximum": 1 },
+        "width": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+        "height": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+        "label": { "type": "string", "minLength": 1 },
+        "score": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "boxes": {
+      "description": "locate: what was found, best first; empty when nothing was (§3.4).",
+      "type": "array",
+      "maxItems": 64,
+      "items": { "$ref": "#/$defs/located_box" }
+    },
     "prompt_enhance": { "enum": ["auto", "on", "off"], "default": "auto" },
     "target_operation": { "type": "string", "pattern": "^image\\.[a-z][a-z0-9_]*$", "default": "image.generate" },
     "target_model": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.:-]+$" },

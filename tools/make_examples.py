@@ -1166,6 +1166,142 @@ examples.update({
     },
 })
 
+# RFC 0010 (image.locate) and RFC 0011 (a subject on image.matte). The locate offers are stand-ins (no model in the
+# fleet serves it yet); the matte's are the Forge pack's, a matting model beside a segmenter.
+BOX = {"type": "object", "required": ["x", "y", "width", "height"], "additionalProperties": False,
+       "properties": {"x": {"type": "number", "minimum": 0, "maximum": 1}, "y": {"type": "number", "minimum": 0, "maximum": 1},
+                      "width": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+                      "height": {"type": "number", "exclusiveMinimum": 0, "maximum": 1}}}
+POINTS = {"type": "array", "minItems": 1,
+          "items": {"type": "object", "required": ["x", "y", "label"], "additionalProperties": False,
+                    "properties": {"x": {"type": "number", "minimum": 0, "maximum": 1}, "y": {"type": "number", "minimum": 0, "maximum": 1},
+                                   "label": {"enum": ["include", "exclude"]}}}}
+LOCATE_ENGINE = {"id": "eng_41c7e0", "name": "Studio Gaea", "implementation": "gaea-mes-media-server", "version": "1.8.0"}
+HEAD = {"x": 0.31, "y": 0.04, "width": 0.38, "height": 0.33}
+CHARACTER = {"x": 0.22, "y": 0.02, "width": 0.52, "height": 0.96}
+examples.update({
+    "operations-image-locate-matte.json": {
+        "etag": "\"ops-" + H("ops-locate-matte")[:12] + "\"",
+        "operations": [{
+            "operation": "image.locate", "profile": "image", "profile_version": "0.1",
+            "title": "Locate", "summary": "Where the things you name are in a picture, as boxes, best first.",
+            "inputs": [
+                {"name": "image", "kind": "image", "required": True, "max": 1, "media_types": ["image/png", "image/jpeg", "image/webp"]},
+                {"name": "prompt", "kind": "text", "required": True},
+            ],
+            "params": {"type": "object", "additionalProperties": False, "properties": {
+                "count": {"type": "integer", "minimum": 1, "maximum": 16, "default": 1,
+                          "x-mes-ui": {"label": "Most boxes", "widget": "stepper", "order": 0}},
+                "seed": {"type": "integer", "minimum": 0, "maximum": 9007199254740991,
+                         "x-mes-ui": {"label": "Seed", "widget": "seed", "advanced": True}},
+            }},
+            "outputs": [{"name": "boxes", "kind": "data", "media_types": ["application/json"], "min": 1, "max": 1}],
+            "limits": {"max_megapixels": 16, "max_count": 16},
+            "quality_tiers": ["standard"],
+            "models": [
+                {"id": "demo-locate", "title": "Demo locator", "license": APACHE, "memory_class": "small", "speed_class": "fast",
+                 "quality_tiers": ["standard"], "default": True, "limits": {"max_count": 16},
+                 "notes": "A stand-in: boxes the shapes that stand out from the background. English prompts."},
+                {"id": "demo-pointer", "title": "Demo pointer", "license": APACHE, "memory_class": "small", "speed_class": "fast",
+                 "quality_tiers": ["standard"], "supports": {"scores": False, "seed": False}, "limits": {"max_count": 1},
+                 "notes": "A stand-in that points at one thing, without a score."},
+            ],
+            "remote": {"possible": False},
+        }, {
+            "operation": "image.matte", "profile": "image", "profile_version": "0.1",
+            "title": "Select subject", "summary": "The main subject as a mask, and cut out; or the one subject you box or point at.",
+            "inputs": [{"name": "image", "kind": "image", "required": True, "max": 1, "media_types": ["image/png", "image/jpeg", "image/heic"]}],
+            "params": {"type": "object", "additionalProperties": False, "properties": {
+                "outputs": {"type": "array", "minItems": 1, "items": {"enum": ["mask", "extract"]},
+                            "x-mes-ui": {"label": "Outputs", "widget": "picker", "order": 0}},
+                "subject": {"oneOf": [
+                    {"type": "object", "required": ["box"], "additionalProperties": False, "properties": {"box": BOX}},
+                    {"type": "object", "required": ["points"], "additionalProperties": False, "properties": {"points": POINTS}}],
+                    "x-mes-ui": {"label": "Subject", "order": 1,
+                                 "help": "Box the one thing to cut out, or put a point on it. Leave empty for the whole foreground."}},
+            }},
+            "outputs": [{"name": "mask", "kind": "mask", "media_types": ["image/png"], "min": 0, "max": 1},
+                        {"name": "extract", "kind": "image", "media_types": ["image/png"], "min": 0, "max": 1}],
+            "limits": {"max_megapixels": 16},
+            "quality_tiers": ["draft", "standard", "best"],
+            "models": [
+                {"id": "birefnet-matte", "title": "BiRefNet", "license": MIT, "memory_class": "small", "speed_class": "fast",
+                 "quality_tiers": ["draft", "standard", "best"], "default": True, "supports": {"subject": ["box", "points"]},
+                 "notes": "With a subject, SAM 2.1 picks it out and the matte is kept where its mask is."},
+            ],
+            "remote": {"possible": False},
+        }],
+    },
+    "job-request-locate.json": {
+        "operation": "image.locate",
+        "inputs": {"image": {"upload": "upl_c7"}, "prompt": "the character's head including the hair"},
+        "params": {"count": 1},
+    },
+    "job-holding-locate.json": {
+        "id": "job_01JE01", "operation": "image.locate", "state": "holding", "outcome": "succeeded",
+        "plan": {"model": {"id": "demo-locate", "title": "Demo locator", "license": APACHE}, "effective": {"quality": "standard", "count": 1}},
+        "warnings": [],
+        "result": {
+            "outputs": [{"index": 0, "name": "boxes", "kind": "data", "media_type": "application/json", "bytes": 121,
+                         "sha256": H("boxes-head"), "href": "/mes/v0/jobs/job_01JE01/outputs/0",
+                         "value": [dict(HEAD, label="the character's head including the hair", score=0.94)]}],
+            "effective": {"quality": "standard", "count": 1, "seed": 11},
+            "provenance": {"engine": LOCATE_ENGINE, "operation": "image.locate", "profile_version": "0.1",
+                           "model": {"id": "demo-locate", "title": "Demo locator", "license": APACHE}, "seed": 11,
+                           "timings": {"received_at": "2026-11-15T16:00:00Z", "queue_ms": 1, "run_ms": 640}},
+        },
+        "retention": {"outputs_expire_at": "2026-11-15T17:00:01Z", "record_expires_at": "2026-11-16T16:00:01Z"},
+        "created_at": "2026-11-15T16:00:00Z", "updated_at": "2026-11-15T16:00:01Z",
+    },
+    "job-holding-locate-nothing.json": {
+        "id": "job_01JE02", "operation": "image.locate", "state": "holding", "outcome": "succeeded",
+        "plan": {"model": {"id": "demo-locate", "title": "Demo locator", "license": APACHE}, "effective": {"quality": "standard", "count": 4}},
+        "warnings": [{"code": "nothing_found", "message": "Demo locator found nothing in the picture for the prompt.", "param": "prompt"}],
+        "result": {
+            "outputs": [{"index": 0, "name": "boxes", "kind": "data", "media_type": "application/json", "bytes": 2,
+                         "sha256": H("boxes-none"), "href": "/mes/v0/jobs/job_01JE02/outputs/0", "value": []}],
+            "effective": {"quality": "standard", "count": 4, "seed": 3},
+            "provenance": {"engine": LOCATE_ENGINE, "operation": "image.locate", "profile_version": "0.1",
+                           "model": {"id": "demo-locate", "title": "Demo locator", "license": APACHE}, "seed": 3,
+                           "timings": {"received_at": "2026-11-15T16:01:00Z", "queue_ms": 1, "run_ms": 610}},
+        },
+        "retention": {"outputs_expire_at": "2026-11-15T17:01:01Z", "record_expires_at": "2026-11-16T16:01:01Z"},
+        "created_at": "2026-11-15T16:01:00Z", "updated_at": "2026-11-15T16:01:01Z",
+    },
+    "job-request-matte-subject.json": {
+        "operation": "image.matte",
+        "inputs": {"image": {"upload": "upl_c7"}},
+        "params": {"subject": {"box": CHARACTER}, "outputs": ["mask", "extract"]},
+    },
+    "job-request-matte-subject-points.json": {
+        "operation": "image.matte",
+        "inputs": {"image": {"upload": "upl_c7"}},
+        "params": {"subject": {"points": [{"x": 0.47, "y": 0.4, "label": "include"}, {"x": 0.9, "y": 0.2, "label": "exclude"}]}},
+    },
+    "job-holding-matte-subject.json": {
+        "id": "job_01JE03", "operation": "image.matte", "state": "holding", "outcome": "succeeded",
+        "plan": {"model": {"id": "birefnet-matte", "title": "BiRefNet", "license": MIT},
+                 "effective": {"quality": "standard", "subject": {"box": CHARACTER}, "outputs": ["mask", "extract"]}},
+        "warnings": [],
+        "result": {
+            "outputs": [
+                {"index": 0, "name": "mask", "kind": "mask", "media_type": "image/png", "bytes": 48120, "sha256": H("matte-mask"),
+                 "href": "/mes/v0/jobs/job_01JE03/outputs/0", "width": 1024, "height": 1536},
+                {"index": 1, "name": "extract", "kind": "image", "media_type": "image/png", "bytes": 1620331, "sha256": H("matte-extract"),
+                 "href": "/mes/v0/jobs/job_01JE03/outputs/1", "width": 1024, "height": 1536},
+            ],
+            "effective": {"quality": "standard", "subject": {"box": CHARACTER}, "outputs": ["mask", "extract"],
+                          "model_params": {"segmenter": "sam21-segment", "segmenter_score": 0.97}},
+            "provenance": {"engine": LOCATE_ENGINE, "operation": "image.matte", "profile_version": "0.1",
+                           "model": {"id": "birefnet-matte", "title": "BiRefNet", "license": MIT},
+                           "helpers": [{"id": "sam21-segment", "title": "SAM 2.1", "license": APACHE, "role": "subject"}],
+                           "timings": {"received_at": "2026-11-15T16:02:00Z", "queue_ms": 2, "run_ms": 2300}},
+        },
+        "retention": {"outputs_expire_at": "2026-11-15T17:02:03Z", "record_expires_at": "2026-11-16T16:02:03Z"},
+        "created_at": "2026-11-15T16:02:00Z", "updated_at": "2026-11-15T16:02:03Z",
+    },
+})
+
 OUT.mkdir(parents=True, exist_ok=True)
 for name, value in examples.items():
     (OUT / name).write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n")

@@ -1,0 +1,120 @@
+{
+  "id": "job_01JE03",
+  "operation": "image.matte",
+  "state": "holding",
+  "outcome": "succeeded",
+  "plan": {
+    "model": {
+      "id": "birefnet-matte",
+      "title": "BiRefNet",
+      "license": {
+        "spdx": "MIT",
+        "commercial_use": true,
+        "terms_url": "https://huggingface.co/inclusionAI/Ming-Image-0.1-Design-Layer/blob/main/LICENSE"
+      }
+    },
+    "effective": {
+      "quality": "standard",
+      "subject": {
+        "box": {
+          "x": 0.22,
+          "y": 0.02,
+          "width": 0.52,
+          "height": 0.96
+        }
+      },
+      "outputs": [
+        "mask",
+        "extract"
+      ]
+    }
+  },
+  "warnings": [],
+  "result": {
+    "outputs": [
+      {
+        "index": 0,
+        "name": "mask",
+        "kind": "mask",
+        "media_type": "image/png",
+        "bytes": 48120,
+        "sha256": "1c2b4e06b0133246b5da399c268533315ce0e3fc945fe0cb2b03034d013027ea",
+        "href": "/mes/v0/jobs/job_01JE03/outputs/0",
+        "width": 1024,
+        "height": 1536
+      },
+      {
+        "index": 1,
+        "name": "extract",
+        "kind": "image",
+        "media_type": "image/png",
+        "bytes": 1620331,
+        "sha256": "41054ecd00ee36ab8ac76076b7ce9115dc0f11dbf7345a00e4f948d9291d992c",
+        "href": "/mes/v0/jobs/job_01JE03/outputs/1",
+        "width": 1024,
+        "height": 1536
+      }
+    ],
+    "effective": {
+      "quality": "standard",
+      "subject": {
+        "box": {
+          "x": 0.22,
+          "y": 0.02,
+          "width": 0.52,
+          "height": 0.96
+        }
+      },
+      "outputs": [
+        "mask",
+        "extract"
+      ],
+      "model_params": {
+        "segmenter": "sam21-segment",
+        "segmenter_score": 0.97
+      }
+    },
+    "provenance": {
+      "engine": {
+        "id": "eng_41c7e0",
+        "name": "Studio Gaea",
+        "implementation": "gaea-mes-media-server",
+        "version": "1.8.0"
+      },
+      "operation": "image.matte",
+      "profile_version": "0.1",
+      "model": {
+        "id": "birefnet-matte",
+        "title": "BiRefNet",
+        "license": {
+          "spdx": "MIT",
+          "commercial_use": true,
+          "terms_url": "https://huggingface.co/inclusionAI/Ming-Image-0.1-Design-Layer/blob/main/LICENSE"
+        }
+      },
+      "helpers": [
+        {
+          "id": "sam21-segment",
+          "title": "SAM 2.1",
+          "license": {
+            "spdx": "Apache-2.0",
+            "commercial_use": true,
+            "terms_url": "https://www.apache.org/licenses/LICENSE-2.0"
+          },
+          "role": "subject"
+        }
+      ],
+      "timings": {
+        "received_at": "2026-11-15T16:02:00Z",
+        "queue_ms": 2,
+        "run_ms": 2300
+      }
+    }
+  },
+  "retention": {
+    "outputs_expire_at": "2026-11-15T17:02:03Z",
+    "record_expires_at": "2026-11-16T16:02:03Z"
+  },
+  "created_at": "2026-11-15T16:02:00Z",
+  "updated_at": "2026-11-15T16:02:03Z"
+}

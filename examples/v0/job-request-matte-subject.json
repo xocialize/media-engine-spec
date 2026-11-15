@@ -1,0 +1,22 @@
+{
+  "operation": "image.matte",
+  "inputs": {
+    "image": {
+      "upload": "upl_c7"
+    }
+  },
+  "params": {
+    "subject": {
+      "box": {
+        "x": 0.22,
+        "y": 0.02,
+        "width": 0.52,
+        "height": 0.96
+      }
+    },
+    "outputs": [
+      "mask",
+      "extract"
+    ]
+  }
+}

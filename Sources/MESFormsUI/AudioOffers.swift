@@ -35,6 +35,7 @@ extension OperationFormModel {
     /// cleared. Every other field shows.
     public func shows(_ field: FormField) -> Bool {
         if descriptor.profile == MeshProfile.id { return meshShows(field) }
+        if descriptor.profile == ImageProfile.id { return imageShows(field) }
         guard descriptor.operation == "audio.separate", values[field.name] == nil else { return true }
         switch field.name {
         case AP.describe: return anyOffer(AK.describedTarget)

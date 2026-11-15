@@ -33,6 +33,9 @@ public indirect enum FieldWidget: Equatable, Sendable {
     /// `{x, y, width, height}` in shares of an image input (Base §6.1's `box`, RFC 0009): Mesh's `subject_box`. Drawn on
     /// the picture with `ImageBoxPicker`; in the form, the four numbers.
     case box
+    /// Points on an image input, each `{x, y, label}` with `label` `include` or `exclude` (Image §1.11): the points of
+    /// `image.matte`'s `subject` (RFC 0011). In the form, a row per point.
+    case points
     /// A nested object, edited field by field.
     case object([FormField])
     /// `oneOf`: pick a variant, then edit it.
@@ -120,6 +123,9 @@ public enum FormSchema {
         if type == "array", ["number", "integer"].contains(schema["items"]?["type"]?.stringValue) { return .numberList }
         if type == "array", Set(schema["items"]?["properties"]?.objectValue?.keys.map { $0 } ?? []) == ["start_s", "end_s", "present"] {
             return .spans
+        }
+        if type == "array", Set(schema["items"]?["properties"]?.objectValue?.keys.map { $0 } ?? []) == ["x", "y", "label"] {
+            return .points
         }
         if let options { return .picker(options) }
 

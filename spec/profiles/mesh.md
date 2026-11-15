@@ -34,8 +34,9 @@ USDZ and animation come later (§7).
 2. **Geometry.** Triangles (`mode` 4) only, with `POSITION` (float, `min` and `max` set) and `NORMAL`, indexed with
    unsigned 16- or 32-bit indices or not indexed. Several nodes, meshes and primitives are allowed; every fact sums over
    them.
-3. **Axes and units.** glTF's: right-handed, +Y up, metres. The object's front faces +Z: the input image's view is
-   what a camera on the +Z axis looking at the origin sees.
+3. **Axes and units.** glTF's: right-handed, +Y up, metres. The object's front faces +Z. That is the object's own
+   front (a shoe's toe, a face), not the side the picture happened to show: a generator works in the object's frame,
+   so a three-quarter view still gives an object facing +Z, and the result isn't turned to match the picture.
 4. **Placement and size.** With `placement: centered` (the default) the centre of the result's bounding box is the
    origin; with `grounded` it is centred on X and Z and its lowest point is at Y = 0. Either way it is scaled uniformly
    so its longest extent is `size_m` metres (default 1). `mesh.rig` doesn't move or scale the geometry (§3.2), and

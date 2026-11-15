@@ -731,6 +731,12 @@ package actor JobRegistry {
                 produced.append(streamed)
             }
         }
+        if record.descriptor.profile == ImageProfile.id {
+            // Image §3.4: a locate's boxes inside the image, best first, at most count; nothing_found when none.
+            let (finished, warnings) = try ImageProfileRules.finish(produced, request: record.request, model: record.model)
+            produced = finished
+            for w in warnings where !(output.warnings + record.job.warnings).contains(where: { $0.code == w.code }) { record.job.warnings.append(w) }
+        }
         if record.descriptor.profile == MeshProfile.id {
             let (meshes, warnings) = try MeshProfileRules.finish(produced, request: record.request, model: record.model)
             produced = meshes

@@ -241,7 +241,8 @@
         }
       },
       "vocabulary": [
-        "outputs"
+        "outputs",
+        "subject"
       ],
       "keeps_input_size": true,
       "vocabulary_defs": {
@@ -362,6 +363,31 @@
       "keeps_input_size": true,
       "vocabulary_defs": {
         "outputs": "decompose_outputs"
+      }
+    },
+    "image.locate": {
+      "inputs": {
+        "image": {
+          "kind": "image",
+          "required": true
+        },
+        "prompt": {
+          "kind": "text",
+          "required": true
+        }
+      },
+      "outputs": {
+        "boxes": {
+          "kind": "data",
+          "value_schema": "vocabulary.schema.json#/$defs/boxes"
+        }
+      },
+      "vocabulary": [
+        "count",
+        "seed"
+      ],
+      "vocabulary_defs": {
+        "count": "locate_count"
       }
     }
   }

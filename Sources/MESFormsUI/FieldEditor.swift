@@ -90,6 +90,7 @@ struct FieldEditor: View {
         case .numberList: NumberListEditor(field: field, value: $value)
         case .spans: SpansEditor(field: field, value: $value)
         case .box: BoxEditor(field: field, value: $value)
+        case .points: PointsEditor(field: field, value: $value)
         case .object(let fields): ObjectEditor(label: field.label, fields: fields, value: $value)
         case .choice(let variants): ChoiceEditor(field: field, variants: variants, value: $value)
         case .json: JSONEditor(label: field.label, value: $value)
@@ -348,6 +349,62 @@ struct SpansEditor: View {
     static func next(after spans: [JSONValue]) -> JSONValue {
         let start = spans.compactMap { $0["end_s"]?.numberValue }.max() ?? 0
         return ["start_s": .number(start), "end_s": .number(start + 1), "present": true]
+    }
+}
+
+/// Points on a picture (Image §1.11, RFC 0011): one row per point, where it is in shares of the picture from its
+/// top-left corner and whether it is on the subject or off it. No rows sends nothing.
+struct PointsEditor: View {
+    let field: FormField
+    @Binding var value: JSONValue?
+
+    var points: [JSONValue] { value?.arrayValue ?? [] }
+    var limit: Int { field.schema["maxItems"]?.intValue ?? 32 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tokens.Space.s) {
+            LabeledContent(field.label) {
+                Button("Add a point") { set(points + [Self.next(after: points)]) }
+                    .disabled(points.count >= limit)
+            }
+            ForEach(points.indices, id: \.self) { i in
+                HStack(spacing: Tokens.Space.s) {
+                    share("Across", "x", i)
+                    share("Down", "y", i)
+                    Picker("Point \(i + 1)", selection: Binding(get: { points[i]["label"]?.stringValue ?? "include" },
+                                                                set: { update(i, "label", .string($0)) })) {
+                        Text("On the subject").tag("include")
+                        Text("Off the subject").tag("exclude")
+                    }
+                    .labelsHidden().fixedSize()
+                    Button { set(points.enumerated().filter { $0.offset != i }.map(\.element)) } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Remove point \(i + 1)")
+                }
+                .padding(.leading, Tokens.Space.m)
+            }
+        }
+    }
+
+    func share(_ label: String, _ key: String, _ i: Int) -> some View {
+        TextField("\(label), point \(i + 1), from 0 to 1",
+                  value: Binding(get: { points[i][key]?.numberValue }, set: { update(i, key, .number(min(1, max(0, $0 ?? 0)))) }), format: .number)
+            .labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: 72)
+    }
+
+    func update(_ i: Int, _ key: String, _ new: JSONValue) {
+        var all = points
+        guard all.indices.contains(i), case .object(var point) = all[i] else { return }
+        point[key] = new
+        all[i] = .object(point)
+        set(all)
+    }
+
+    func set(_ all: [JSONValue]) { value = all.isEmpty ? nil : .array(all) }
+
+    /// A new point: the middle of the picture, on the subject for the first and off it after.
+    static func next(after points: [JSONValue]) -> JSONValue {
+        ImagePoint(x: 0.5, y: 0.5, include: points.isEmpty).json
     }
 }
 

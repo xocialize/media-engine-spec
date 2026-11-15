@@ -428,7 +428,13 @@ enum Routes {
 
         api.post("jobs") { request, context in
             let body = try await request.body.collect(upTo: config.maxJSONBodyBytes)
-            let jobRequest = try MESJSON.decoder.decode(JobRequest.self, from: Data(body.readableBytesView))
+            let data = Data(body.readableBytesView)
+            // §7.1: a member Base doesn't define is refused, never dropped: the client would think it had been used.
+            if let unknown = JobRequest.unknownField(in: data) {
+                throw MESError(.invalidRequest, "A job request has no member '\(unknown)'. Its members are \(JobRequest.fields.joined(separator: ", ")); "
+                               + "a model's own values go in extensions.", param: unknown)
+            }
+            let jobRequest = try MESJSON.decoder.decode(JobRequest.self, from: data)
             let job = try await registry.submit(jobRequest, owner: context.clientID, clientHost: context.peerHost,
                                                 idempotencyKey: request.headers[.idempotencyKey])
             var headers = HTTPFields()

@@ -26,7 +26,7 @@ actor FakePluginManager: EnginePluginBackend {
         progress(0.5)
         let owner = repository.pathComponents[1]
         if owner == "nobody" { throw MESError(.notFound, "No release.") }
-        let team = owner == "xocialize" ? ourTeam : otherTeam
+        let team = owner == "xocialize-code" ? ourTeam : otherTeam
         let plugin = EnginePlugin(id: "com.\(owner).\(repository.lastPathComponent)", title: repository.lastPathComponent,
                                   repository: repository, version: "0.1.0", team: team)
         if trusted.contains(where: { $0.team == team }) {
@@ -99,7 +99,7 @@ func eventually(_ condition: @MainActor () async -> Bool) async -> Bool {
 @Suite("Plugins page")
 struct PluginsPageTests {
     let zImage = EnginePlugin(id: "com.xocialize.gaea.z-image", title: "Z-Image",
-                              repository: URL(string: "https://github.com/xocialize/gaea-plugin-z-image")!, version: "1.0.0",
+                              repository: URL(string: "https://github.com/xocialize-code/gaea-plugin-z-image")!, version: "1.0.0",
                               update: EngineUpdate(version: "1.1.0"), team: ourTeam, models: ["z-image-turbo"])
 
     func models() -> [EngineModel] {
@@ -129,9 +129,9 @@ struct PluginsPageTests {
         let console = EngineConsoleModel(info: EngineConsoleInfo(name: "Gaea", profile: "Image", symbol: "photo", version: "1"))
         console.attach(FakeConsoleBackend(modelList: []), plugins: manager)
 
-        try await console.addPlugin(repository: URL(string: "https://github.com/xocialize/gaea-plugin-flux")!)
-        #expect(console.plugins.map(\.id) == ["com.xocialize.gaea-plugin-flux"])
-        #expect(console.selectedPluginID == "com.xocialize.gaea-plugin-flux")
+        try await console.addPlugin(repository: URL(string: "https://github.com/xocialize-code/gaea-plugin-flux")!)
+        #expect(console.plugins.map(\.id) == ["com.xocialize-code.gaea-plugin-flux"])
+        #expect(console.selectedPluginID == "com.xocialize-code.gaea-plugin-flux")
         #expect(console.trustPrompt == nil)
 
         try await console.addPlugin(repository: URL(string: "https://github.com/example/gaea-plugin-wan")!)
@@ -189,11 +189,11 @@ struct PluginsPageTests {
 
     @Test("Repo URLs: GitHub URLs with or without .git, and owner/repo; anything else is refused")
     func repositoryURLs() {
-        #expect(EngineConsoleModel.repositoryURL("https://github.com/xocialize/gaea-plugin-z-image")?.absoluteString
-            == "https://github.com/xocialize/gaea-plugin-z-image")
+        #expect(EngineConsoleModel.repositoryURL("https://github.com/xocialize-code/gaea-plugin-z-image")?.absoluteString
+            == "https://github.com/xocialize-code/gaea-plugin-z-image")
         #expect(EngineConsoleModel.repositoryURL("  https://github.com/a/b.git ")?.absoluteString == "https://github.com/a/b.git")
-        #expect(EngineConsoleModel.repositoryURL("xocialize/gaea-plugin-flux")?.absoluteString
-            == "https://github.com/xocialize/gaea-plugin-flux")
+        #expect(EngineConsoleModel.repositoryURL("xocialize-code/gaea-plugin-flux")?.absoluteString
+            == "https://github.com/xocialize-code/gaea-plugin-flux")
         #expect(EngineConsoleModel.repositoryURL("") == nil)
         #expect(EngineConsoleModel.repositoryURL("https://github.com/onlyowner") == nil)
         #expect(EngineConsoleModel.repositoryURL("ftp://example.com/a/b") == nil)

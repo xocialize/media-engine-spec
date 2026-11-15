@@ -653,7 +653,19 @@ public struct JobRequest: Codable, Sendable, Equatable {
     /// Outputs to stream as chunks while the job runs (§7.1). Send it only to offers with `supports.stream`.
     public var stream: [StreamRequest]?
     public var clientRef: String?
-    enum CodingKeys: String, CodingKey { case operation, inputs, params, model, policy, extensions, adapters, stream; case clientRef = "client_ref" }
+    enum CodingKeys: String, CodingKey, CaseIterable { case operation, inputs, params, model, policy, extensions, adapters, stream; case clientRef = "client_ref" }
+
+    /// The members a job request may have (§7.1).
+    public static let fields: [String] = CodingKeys.allCases.map(\.stringValue)
+
+    /// A member of a request body that Base doesn't define (§7.1), the first by name; nil when there is none, or the
+    /// body isn't a JSON object (which decoding refuses). `model_params` beside `params` is one: a model's own values go
+    /// in `extensions`.
+    public static func unknownField(in body: Data) -> String? {
+        guard let object = (try? MESJSON.decoder.decode(JSONValue.self, from: body))?.objectValue else { return nil }
+        return object.keys.sorted().first { !fields.contains($0) }
+    }
+
     public init(operation: String, inputs: [String: RequestInput]? = nil, params: [String: JSONValue]? = nil,
                 model: String? = nil, policy: Policy? = nil, extensions: [String: JSONValue]? = nil,
                 adapters: [AdapterRequest]? = nil, stream: [StreamRequest]? = nil, clientRef: String? = nil) {

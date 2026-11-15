@@ -58,6 +58,29 @@ public enum Fixtures {
         }
     }
 
+    /// Two balls on white, 256×128 (Image §5): a red one on the left and a blue one on the right, each 80 px across, well
+    /// apart. `image.locate` finds two things in it, and `image.matte` with a subject keeps one.
+    public static func twoBalls() -> Data {
+        draw(width: 256, height: 128, space: CGColorSpace(name: CGColorSpace.sRGB)!) { x, y in
+            for (cx, color) in [(64, (UInt8(215), UInt8(40), UInt8(40))), (192, (UInt8(40), UInt8(70), UInt8(215)))] {
+                let dx = Double(x - cx), dy = Double(y - 64)
+                if dx * dx + dy * dy <= 40 * 40 { return (color.0, color.1, color.2, 255) }
+            }
+            return (255, 255, 255, 255)
+        }
+    }
+
+    /// In `twoBalls()`: a box around the left ball with room to spare, a point on each ball, and the square well inside
+    /// each ball where a mask is read (as `(x0, y0, x1, y1)` in pixels).
+    public static let leftBallBox = SubjectBox(x: 0.0625, y: 0.125, width: 0.375, height: 0.75)
+    public static let leftBallPoint = ImagePoint(x: 0.25, y: 0.5), rightBallPoint = ImagePoint(x: 0.75, y: 0.5, include: false)
+    public static let leftBallCore = (x0: 44, y0: 44, x1: 84, y1: 84), rightBallCore = (x0: 172, y0: 44, x1: 212, y1: 84)
+
+    /// A plain white picture: nothing to find (Image §3.4).
+    public static func blank(width: Int = 64, height: Int = 48) -> Data {
+        draw(width: width, height: height, space: CGColorSpace(name: CGColorSpace.sRGB)!) { _, _ in (255, 255, 255, 255) }
+    }
+
     /// A 1,280-face textured sphere, 1 m across, as GLB (Mesh §6): the mesh input.
     public static func glb() throws -> Data { try MockMeshEngine.sphereGLB(faces: 1280) }
 
@@ -207,6 +230,13 @@ public struct DecodedImage: Sendable {
             ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         }
         rgba = pixels
+    }
+
+    /// The mean of one channel (0 red … 3 alpha) over a pixel rectangle, 0 to 255.
+    public func mean(channel: Int, in r: (x0: Int, y0: Int, x1: Int, y1: Int)) -> Double {
+        var total = 0, n = 0
+        for y in max(0, r.y0)..<min(height, r.y1) { for x in max(0, r.x0)..<min(width, r.x1) { total += Int(rgba[(y * width + x) * 4 + channel]); n += 1 } }
+        return n > 0 ? Double(total) / Double(n) : 0
     }
 
     public func pixel(_ x: Int, _ y: Int) -> [UInt8] {
