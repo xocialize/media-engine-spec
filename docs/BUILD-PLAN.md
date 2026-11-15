@@ -800,6 +800,8 @@ Minor releases (Base 0.1 gains optional fields; old engines and clients still va
   - **Base §7.1:** a job request with a member Base doesn't define is 400 `invalid_request` naming it, never accepted
     and dropped (AB-A-0245: `model_params` beside `params` ran with defaults). `JobRequest.unknownField(in:)`;
     BASE-021 sends one.
+  - **Base §15:** an MCP tool takes `extensions` when its descriptor declares any, a property per extension with its
+    schema, so an agent can send an engine's own values (AB-A-0196, item 1: `x-pixelagency.creative`).
   - **Mesh §1.3** says the object's front faces +Z, its own front, and no longer that the picture's view is what a
     camera on +Z sees (AB-A-0264; RFC 0007's history has the measurement).
   - **Source changes for consumers:** `FieldWidget` gains `.points` (an exhaustive `switch` over it needs the case);

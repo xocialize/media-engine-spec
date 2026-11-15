@@ -67,7 +67,12 @@ struct MCPBindingTests {
             let props = generate.inputSchema.objectValue?["properties"]?.objectValue ?? [:]
             #expect(props["prompt"] != nil && props["wait_s"] != nil && props["model"] != nil && props["size"] != nil)
             #expect(generate.inputSchema.objectValue?["required"] == ["prompt"])
-            #expect(!containsKey(generate.inputSchema, prefix: "x-"), "UI hints are stripped from tool schemas")
+            #expect(!containsKey(generate.inputSchema, prefix: "x-mes-"), "UI hints are stripped from tool schemas")
+            // §15: the descriptor's extensions are an argument, each under its name with its schema (AB-A-0196).
+            let grain = props["extensions"]?.objectValue?["properties"]?.objectValue?["x-mock.grain"]?.objectValue
+            #expect(grain?["properties"]?.objectValue?["amount"]?.objectValue?["maximum"] == 1 && grain?["description"] == "Film grain")
+            #expect(tools.first { $0.name == "image_fill" }?.inputSchema.objectValue?["properties"]?.objectValue?["extensions"] == nil,
+                    "an operation without extensions has no extensions argument")
             #expect(generate.description?.contains("mock-research") == true, "the model list names each licence")
             let research = try #require(generate.description?.split(separator: "\n").first { $0.hasPrefix("mock-research:") })
             #expect(research.hasSuffix("· Licence: A stand-in for research-only weights. · Notes: Describe the whole scene. "
@@ -98,6 +103,16 @@ struct MCPBindingTests {
 
             let confirmed = try job(try await callTool(client, "mes_confirm_job", ["job_id": .string(j.id)]))
             #expect(confirmed.state == .purged)
+
+            // An extension's values reach the job, and are checked like any request's (§6.2).
+            let grained = try job(try await callTool(client, "image_generate",
+                                                    ["prompt": "a red fox", "size": ["width": 32, "height": 24],
+                                                     "extensions": ["x-mock.grain": ["amount": 0.4, "monochrome": true]]]))
+            #expect(grained.result?.effective["extensions"]?["x-mock.grain"]?["amount"] == 0.4)
+            let unknownExtension = try await callTool(client, "image_generate", ["prompt": "x", "extensions": ["x-mock.nope": ["a": 1]]])
+            #expect(unknownExtension.isError == true && text(unknownExtension).contains("unsupported_parameter"), "\(text(unknownExtension))")
+            let badExtension = try await callTool(client, "image_generate", ["prompt": "x", "extensions": ["x-mock.grain": ["amount": 3]]])
+            #expect(badExtension.isError == true && text(badExtension).contains("out_of_limits"), "\(text(badExtension))")
             await client.disconnect()
         }
     }

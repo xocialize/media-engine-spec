@@ -231,6 +231,17 @@ struct MCPToolbox: Sendable {
                 "description": "Adapters to apply, in order (each listed under its model). Without strength, the adapter's default.",
             ]
         }
+        // §6.2, §15: the descriptor's extensions, each under its own name, so an agent can send a model's own values
+        // (AB-A-0196).
+        if let extensions = d.extensions, !extensions.isEmpty {
+            let each = Dictionary(extensions.map { ext -> (String, Value) in
+                var schema = Self.value(Self.stripHints(ext.schema)).objectValue ?? [:]
+                if schema["description"] == nil, !ext.title.isEmpty { schema["description"] = .string(ext.title) }
+                return (ext.name, .object(schema))
+            }, uniquingKeysWith: { a, _ in a })
+            properties["extensions"] = ["type": "object", "additionalProperties": false, "properties": .object(each),
+                                        "description": "Values for the engine's own extensions of this operation, by name (Base §6.2). Omit one to leave it off."]
+        }
         let schema: Value = ["type": "object", "properties": .object(properties), "required": .array(required.map { .string($0) }),
                              "additionalProperties": false]
         let readOnly = d.outputs.allSatisfy { $0.kind == .data }
@@ -333,7 +344,7 @@ struct MCPToolbox: Sendable {
         }
         let paramNames = Set(d.params["properties"]?.objectValue?.keys.map { $0 } ?? [])
         let params = args.filter { paramNames.contains($0.key) }
-        let reserved: Set<String> = ["model", "wait_s", "policy", "adapters"]
+        let reserved: Set<String> = ["model", "wait_s", "policy", "adapters", "extensions"]
         let inputNames = Set(d.inputs.map(\.name))
         if let unknown = args.keys.first(where: { !paramNames.contains($0) && !reserved.contains($0) && !inputNames.contains($0) }) {
             throw MESError(.unsupportedParameter, "\(toolName(d.operation)) has no argument '\(unknown)'.", param: unknown)
@@ -344,8 +355,14 @@ struct MCPToolbox: Sendable {
                 throw MESError(.invalidRequest, "adapters is a list of {id, strength?}.", param: "adapters")
             }
         }
+        let extensions = try args["extensions"].map { value -> [String: JSONValue] in
+            guard let object = try JSONValue(encoding: value).objectValue else {
+                throw MESError(.invalidRequest, "extensions is an object of values by extension name.", param: "extensions")
+            }
+            return object
+        }
         return JobRequest(operation: d.operation, inputs: inputs, params: params.isEmpty ? nil : params,
-                          model: args["model"]?.stringValue, policy: policy, adapters: adapters)
+                          model: args["model"]?.stringValue, policy: policy, extensions: extensions, adapters: adapters)
     }
 
     static func mediaInput(_ s: String, name: String) throws -> InputValue {

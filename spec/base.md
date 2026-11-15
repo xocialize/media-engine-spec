@@ -704,7 +704,9 @@ Dispatchers use it to choose between engines, and clients to tell whether the ne
   - the inputs, each a string: a data URL, `upload:<id>`, or `asset:<id>` (an asset the client created over HTTP; the
     binding creates none);
   - `model`, `quality`, `wait_s` (default 50) and `policy` (with `accepted`, §10.3);
-  - `adapters` (§6.3), when an offer lists any.
+  - `adapters` (§6.3), when an offer lists any;
+  - `extensions` (§6.2), when the descriptor declares any: an object with a property per extension, by its name, each
+    with the extension's schema. Its values go into the job's `extensions` and are checked as any request's are.
 - **Model lines.** The tool's description lists each model offer on one line: its id, title, licence and
   commercial-use flag. An offer's `license.attribution`, `license.notice` and `notes` (§6 rule 5), when present, follow on that model's line,
   so an agent sees the terms and the usage guidance before it names the model. A licence with `user_accept_required` says
