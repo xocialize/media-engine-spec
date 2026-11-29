@@ -178,6 +178,33 @@ struct FormModelTests {
         await engine.stop()
     }
 
+    @Test("A seed left empty is left out; the empty field shows the schema's default, or Random without one (Base §6.1)")
+    func seedField() async throws {
+        // The profile's seed has no default: absent, the engine picks one (Image §2).
+        let generate = OperationFormModel(descriptor: await descriptor("image.generate"))
+        let plain = try #require(generate.fields.first { $0.name == "seed" })
+        #expect(plain.widget == .seed && plain.defaultValue == nil)
+        #expect(SeedEditor.placeholder(plain) == "Random" && SeedEditor.clearHelp(plain) == "Random each run")
+        #expect(generate.request().params?["seed"] == nil, "an unset seed isn't sent")
+        generate.setValue(7, at: ["seed"])
+        #expect(generate.request().params?["seed"] == 7)
+        generate.setValue(nil, at: ["seed"])
+        #expect(generate.request().params == nil, "cleared, it's left out again")
+
+        // A seed with a default (gaea-plugin-fibo2's x-fibo2.seed, AB-A-0348): absent means that default, never random.
+        let schema: JSONValue = ["type": "object", "properties": ["seed": [
+            "type": "integer", "minimum": 0, "maximum": 2_147_483_647, "default": 0,
+            "x-mes-ui": ["widget": "seed", "label": "Seed", "advanced": true]]]]
+        let defaulted = try #require(FormSchema.fields(of: schema).first)
+        #expect(defaulted.widget == .seed && defaulted.defaultValue == 0)
+        #expect(SeedEditor.placeholder(defaulted) == "0")
+        #expect(SeedEditor.clearHelp(defaulted) == "Use the default (0)")
+        #expect(SeedEditor.diceRange(defaulted) == 0...2_147_483_647)
+        let narrow = FormSchema.field("seed", ["type": "integer", "minimum": 1, "maximum": 999, "default": 42,
+                                               "x-mes-ui": ["widget": "seed"]], required: false)
+        #expect(SeedEditor.diceRange(narrow) == 1...999 && SeedEditor.placeholder(narrow) == "42")
+    }
+
     @Test("Edited values, a chosen variant and an extension reach the engine")
     func editedFormsRun() async throws {
         let engine = try await InProcessEngine.start(engine: MockImageEngine(), configuration: engineConfig())

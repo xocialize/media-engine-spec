@@ -179,22 +179,44 @@ struct MultiPickerEditor: View {
     var chosen: [JSONValue] { (value ?? field.defaultValue)?.arrayValue ?? [] }
 }
 
+/// A seed: a number field, a dice that picks one, and a button that clears it. Cleared, the field sends nothing
+/// (Base §6.1): what the engine then uses is the parameter's own business, so the empty field shows the schema's
+/// `default` where there is one and reads "Random" only where there is none (the profiles' `seed`).
 struct SeedEditor: View {
     let field: FormField
     @Binding var value: JSONValue?
+
+    /// What the empty field shows: the schema's default, or "Random" for a seed without one.
+    static func placeholder(_ field: FormField) -> String {
+        field.defaultValue.map(FormSchema.display) ?? "Random"
+    }
+
+    /// What clearing the field does, for the clear button's help.
+    static func clearHelp(_ field: FormField) -> String {
+        field.defaultValue.map { "Use the default (\(FormSchema.display($0)))" } ?? "Random each run"
+    }
+
+    /// The seeds the dice picks from: 0 to 2³¹ − 1, narrowed to the schema's own bounds.
+    static func diceRange(_ field: FormField) -> ClosedRange<Int> {
+        let low = max(0, field.schema["minimum"]?.intValue ?? 0)
+        let high = min(2_147_483_647, field.schema["maximum"]?.intValue ?? 2_147_483_647)
+        return low <= high ? low...high : 0...2_147_483_647
+    }
 
     var body: some View {
         LabeledContent(field.label) {
             HStack(spacing: Tokens.Space.xs) {
                 TextField(field.label, value: Binding(get: { value?.intValue }, set: { value = $0.map { .number(Double(max(0, $0))) } }),
-                          format: .number.grouping(.never), prompt: Text("Random"))
+                          format: .number.grouping(.never), prompt: Text(Self.placeholder(field)))
                     .labelsHidden().textFieldStyle(.roundedBorder).frame(width: 130)
-                Button { value = .number(Double(Int.random(in: 0...2_147_483_647))) } label: { Image(systemName: "dice") }
-                    .help("Pick a seed")
+                Button { value = .number(Double(Int.random(in: Self.diceRange(field)))) } label: { Image(systemName: "dice") }
+                    .help("Pick a random seed")
+                    .accessibilityLabel("Pick a random seed")
                 if value != nil {
                     Button { value = nil } label: { Image(systemName: Tokens.Symbol.cancel) }
                         .buttonStyle(.borderless).foregroundStyle(Tokens.Color.secondaryLabel)
-                        .help("Random each run")
+                        .help(Self.clearHelp(field))
+                        .accessibilityLabel(Self.clearHelp(field))
                 }
             }
         }

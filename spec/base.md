@@ -229,6 +229,17 @@ Rules:
 
 Clients MAY ignore hints, but SHOULD use them when they render forms from descriptors.
 
+Rules:
+1. **A hint never changes a parameter.** A parameter's name, type, range, `default` and meaning are its schema's and
+   its definition's (the profile's, or the extension's, §6.2). A widget is only how a value is shown and edited.
+2. **Unset parameters.** A client MUST NOT send a value the user didn't set, except the schema's own `default`, and
+   SHOULD leave the parameter out. What absence means is the parameter's definition: its `default` where the schema
+   has one, otherwise what the profile or the extension says (Image §2: without a `seed`, the engine picks one and
+   reports it). This holds for `params` and for an extension's schema alike.
+3. **`seed`.** A `seed` widget MAY offer to pick a random value, and sends one only when the user asks for it. An
+   empty seed field leaves the parameter out, which is random only where rule 2 makes absence random. A client SHOULD
+   show the `default` in the empty field where there is one.
+
 ### 6.2 Extensions
 
 An extension is a named, optional parameter group, `{name, title, schema}`.

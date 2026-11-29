@@ -814,6 +814,19 @@ Minor releases (Base 0.1 gains optional fields; old engines and clients still va
     alone. Not run here: a real locating model (none is ported), Gaea's host, and the Forge pack's BiRefNet and SAM 2.1
     through pixel-agency-normalizer v0.4.0.
 
+- **`v0.15.1`** (2026-11-29; mlx-image's AB-A-0348, answered by Gaea and approved by the operator that day): **what an
+  unset parameter and an empty seed field mean.**
+  - **Base §6.1** gains three rules. A hint never changes a parameter: its name, type, range, `default` and meaning
+    are the schema's and its definition's. A client MUST NOT send a value the user didn't set, except the schema's own
+    `default`, and SHOULD leave the parameter out; absence means what the parameter's definition says. A `seed` widget
+    sends a random value only when the user asks for one, and an empty seed field leaves the parameter out. No engine
+    changes: this is what Gaea and MESFormsUI already did. gaea-plugin-fibo2's `x-fibo2.seed` (default 0, the same
+    matte every time) is the case that asked.
+  - **MESFormsUI:** `SeedEditor`'s empty field shows the schema's `default` where there is one, and its clear button
+    reads "Use the default (0)"; a seed without a default keeps "Random" and "Random each run". The dice picks within
+    the schema's `minimum` and `maximum`.
+  - 210 tests pass (209 before).
+
 ## Next: Image after 0.1
 
 - **A model for `image.locate`:** Open Vision Banana 4B needs an MLX port (mlx-image); mlx-3d's twelve pictures with
