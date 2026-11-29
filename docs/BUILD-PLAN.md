@@ -827,6 +827,29 @@ Minor releases (Base 0.1 gains optional fields; old engines and clients still va
     the schema's `minimum` and `maximum`.
   - 210 tests pass (209 before).
 
+- **`v0.16.0`** (2026-11-29; Gaea's AB-A-0305, from the operator's ask of 2026-11-16 that an engine's own update be
+  hard to miss): **a place for the engine's own update in MESEngineUI.**
+  - **`EngineConsoleModel`:** `engineUpdate: EngineUpdate?` (the type the Plugins page uses), `engineUpdateStaged`
+    (downloaded, installs once no job is running) and `onEngineUpdate`, the engine's own action. Also
+    `engineUpdateActionTitle` ("Update to Gaea 1.10.0…"), `engineUpdateHeadline`, `canUpdateEngine` and
+    `updateEngine()`.
+  - **`EngineConsoleView`:** a banner above every page (and above "The engine stopped"): the version, the notes or
+    "It installs once no job is running.", a Release Notes link when the update has a `url`, and an "Update…" button
+    ("Details…" once staged) when `onEngineUpdate` is set.
+  - **`EngineStatusItemController`:** a dot on the engine's icon, cut out of the glyph so it shows in a template
+    image; the icon is drawn whenever an update is known, also beside CPU, GPU and memory readings. The menu gains
+    "Update to <name> <version>…" above "Open Queue". The item's tooltip and accessibility text name the update.
+  - **Add a Plugin sheet:** a backend that throws `EngineUpdateRequired(neededVersion:message:)` gets an
+    "Update <name>…" button beside Cancel, which closes the sheet and runs the engine's action.
+  - **Additive:** no initializer or protocol requirement changed; with `engineUpdate` nil the console and the menu
+    are as they were (the gallery's Plugins, Models and System snapshots match v0.15.1's but for the port and the
+    clock).
+  - **Gallery:** `mes-console-gallery` shows an update; its button stages it; an Engine Update menu switches between
+    none, available and staged; `example/needs-newer-engine` fails an add with the typed error; `--snapshot` adds
+    `console-engine-update`, `-staged` and `-none`.
+  - 214 tests pass (210 before). Seen running: the banner, the menu item above "Open Queue", one click from each
+    button to the action, the sheet's button, and nothing left with the update cleared (AppProbe on the gallery).
+
 ## Next: Image after 0.1
 
 - **A model for `image.locate`:** Open Vision Banana 4B needs an MLX port (mlx-image); mlx-3d's twelve pictures with

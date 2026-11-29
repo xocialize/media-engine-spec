@@ -14,6 +14,11 @@ import SwiftUI
 //
 //     swift run mes-console-gallery
 //     swift run mes-console-gallery --snapshot /tmp/console   # renders the pages to PNGs offscreen, then quits
+//
+// The engine's own update is on show too: the banner, the mark on the menu-bar icon and the "Update to …" menu item.
+// Its button stages the update, as an engine that installs when idle would; the Engine Update menu switches between no
+// update, one available and one staged. On the Plugins page, adding `example/needs-newer-engine` fails with
+// `EngineUpdateRequired`, so the sheet offers the update.
 
 /// The mock engine behind an enabled set, as a real engine's `descriptors()` honours one: a model is offered when it's
 /// on and its plugin is on and trusted.
@@ -107,7 +112,7 @@ final class GalleryDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.mainMenu = Self.mainMenu()
+        NSApp.mainMenu = mainMenu()
         let pluginStore = MockPluginStore()
         // One worker per plugin, as Gaea runs them, each holding some memory; the System page reads them by pid.
         workers = MockWorkers.start(pluginStore.plugins.enumerated().map { ($1, [640, 1536][$0 % 2]) })
@@ -119,6 +124,8 @@ final class GalleryDelegate: NSObject, NSApplicationDelegate {
                 }
         }
         if snapshotDirectory == nil {
+            showEngineUpdate(staged: false)
+            console.onEngineUpdate = { [weak self] in self?.showEngineUpdate(staged: true) }
             let window = EngineConsoleWindowController(console: console, system: system, menuBar: menuBar)
             self.window = window
             statusItem = EngineStatusItemController(console: console, system: system, menuBar: menuBar) { window.show($0) }
@@ -157,6 +164,19 @@ final class GalleryDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// A newer mock engine, as an engine app would set it from its updater.
+    static let engineUpdate = EngineUpdate(version: "1.10.0", notes: "Plugins can ask for a newer engine; faster first start.",
+                                           url: URL(string: "https://github.com/xocialize/media-engine-spec/releases"))
+
+    private func showEngineUpdate(staged: Bool) {
+        console.engineUpdate = Self.engineUpdate
+        console.engineUpdateStaged = staged
+    }
+
+    @objc private func engineUpdateNone() { console.engineUpdate = nil; console.engineUpdateStaged = false }
+    @objc private func engineUpdateAvailable() { showEngineUpdate(staged: false) }
+    @objc private func engineUpdateStaged() { showEngineUpdate(staged: true) }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -175,6 +195,10 @@ final class GalleryDelegate: NSObject, NSApplicationDelegate {
             ("plugins", { self.console.section = .plugins }),
             ("models", { self.console.section = .models; self.console.selectedModelID = "mock-research" }),
             ("system-memory", { self.console.section = .system; self.system.tab = .memory }),
+            // Last, so the pages above stay as they are with no update: the engine's own update, available and staged.
+            ("engine-update", { self.console.section = .plugins; self.console.onEngineUpdate = {}; self.showEngineUpdate(staged: false) }),
+            ("engine-update-staged", { self.showEngineUpdate(staged: true) }),
+            ("engine-update-none", { self.engineUpdateNone() }),
         ]
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             for (name, select) in pages {
@@ -237,7 +261,7 @@ final class GalleryDelegate: NSObject, NSApplicationDelegate {
         return rep.representation(using: .png, properties: [:]) ?? Data()
     }
 
-    private static func mainMenu() -> NSMenu {
+    private func mainMenu() -> NSMenu {
         let main = NSMenu()
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
@@ -256,6 +280,14 @@ final class GalleryDelegate: NSObject, NSApplicationDelegate {
         windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         windowItem.submenu = windowMenu
         main.addItem(windowItem)
+        let updateItem = NSMenuItem()
+        let updateMenu = NSMenu(title: "Engine Update")
+        for (title, action) in [("None", #selector(engineUpdateNone)), ("Available", #selector(engineUpdateAvailable)),
+                                ("Staged", #selector(engineUpdateStaged))] {
+            updateMenu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
+        }
+        updateItem.submenu = updateMenu
+        main.addItem(updateItem)
         return main
     }
 }

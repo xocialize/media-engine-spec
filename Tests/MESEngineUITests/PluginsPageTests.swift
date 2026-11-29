@@ -26,6 +26,7 @@ actor FakePluginManager: EnginePluginBackend {
         progress(0.5)
         let owner = repository.pathComponents[1]
         if owner == "nobody" { throw MESError(.notFound, "No release.") }
+        if owner == "newer" { throw EngineUpdateRequired(neededVersion: "1.7.0") }
         let team = owner == "xocialize-code" ? ourTeam : otherTeam
         let plugin = EnginePlugin(id: "com.\(owner).\(repository.lastPathComponent)", title: repository.lastPathComponent,
                                   repository: repository, version: "0.1.0", team: team)

@@ -48,6 +48,8 @@ public final class EngineStatusItemController: NSObject, NSMenuDelegate {
             _ = console.activity.jobs.count
             _ = console.activity.running.map(\.id)
             _ = console.status
+            _ = console.engineUpdate
+            _ = console.engineUpdateStaged
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.updateButton()
@@ -70,9 +72,12 @@ public final class EngineStatusItemController: NSObject, NSMenuDelegate {
         let active = console.activity.running.count + console.activity.upcoming.count
         var images: [NSImage] = []
         var descriptions: [String] = []
-        if items.isEmpty || active > 0 {
-            images.append(Self.engineImage(symbol: console.info.symbol, count: active, failed: isFailed))
+        // The engine's icon also carries the mark for the engine's own update, so it shows whenever one is known.
+        let update = console.engineUpdate
+        if items.isEmpty || active > 0 || update != nil {
+            images.append(Self.engineImage(symbol: console.info.symbol, count: active, failed: isFailed, update: update != nil))
             descriptions.append(active > 0 ? "\(console.info.name), \(active) active job\(active == 1 ? "" : "s")" : console.info.name)
+            if let headline = console.engineUpdateHeadline { descriptions.append(headline) }
         }
         let snapshot = system.snapshot
         for item in items {
@@ -162,6 +167,17 @@ public final class EngineStatusItemController: NSObject, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
+        if let title = console.engineUpdateActionTitle {
+            // Above "Open Queue": the engine's own update, one click from the engine's action (AB-A-0305).
+            let staged = console.engineUpdateStaged
+            let item = console.canUpdateEngine ? action(title) { [weak self] in self?.console.updateEngine() } : disabled(title)
+            item.image = NSImage(systemSymbolName: staged ? "clock.arrow.circlepath" : "arrow.down.circle",
+                                 accessibilityDescription: nil)
+            if staged { item.toolTip = "It installs once no job is running." }
+            item.identifier = NSUserInterfaceItemIdentifier("engine-update")
+            menu.addItem(item)
+            menu.addItem(.separator())
+        }
         for (index, section) in console.sections.enumerated() {
             let item = action("Open \(section.title)", key: "\(index + 1)") { [weak self] in self?.open(section) }
             item.image = NSImage(systemSymbolName: section.symbol, accessibilityDescription: nil)
@@ -229,8 +245,10 @@ public final class EngineStatusItemController: NSObject, NSMenuDelegate {
 
     // MARK: - Images (Nativ's menu-bar renderer)
 
-    /// The engine's symbol, with the number of active jobs beside it.
-    static func engineImage(symbol: String, count: Int, failed: Bool) -> NSImage {
+    /// The engine's symbol, with the number of active jobs beside it, and a dot at its top-right corner while the engine
+    /// has an update of its own. The image is a template, so the mark is a shape, not a colour: a dot with a clear ring
+    /// cut out of the glyph around it.
+    static func engineImage(symbol: String, count: Int, failed: Bool, update: Bool = false) -> NSImage {
         let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
         let glyph = NSImage(systemSymbolName: failed ? "exclamationmark.triangle" : symbol, accessibilityDescription: nil)?
             .withSymbolConfiguration(config) ?? NSImage()
@@ -239,8 +257,21 @@ public final class EngineStatusItemController: NSObject, NSMenuDelegate {
         ]) : nil
         let width = glyph.size.width + (text.map { $0.size().width + 3 } ?? 0)
         let image = NSImage(size: NSSize(width: max(width, 18), height: 20), flipped: false) { rect in
-            glyph.draw(in: NSRect(x: rect.minX, y: rect.midY - glyph.size.height / 2, width: glyph.size.width,
-                                  height: glyph.size.height))
+            let glyphRect = NSRect(x: rect.minX, y: rect.midY - glyph.size.height / 2, width: glyph.size.width,
+                                   height: glyph.size.height)
+            glyph.draw(in: glyphRect)
+            if update {
+                let radius: CGFloat = 3
+                let centre = NSPoint(x: min(glyphRect.maxX - 1, rect.maxX - radius), y: min(glyphRect.maxY, rect.maxY - radius))
+                func dot(_ r: CGFloat) -> NSBezierPath {
+                    NSBezierPath(ovalIn: NSRect(x: centre.x - r, y: centre.y - r, width: 2 * r, height: 2 * r))
+                }
+                NSGraphicsContext.current?.compositingOperation = .destinationOut
+                NSColor.black.setFill()
+                dot(radius + 1.5).fill()
+                NSGraphicsContext.current?.compositingOperation = .sourceOver
+                dot(radius).fill()
+            }
             if let text {
                 let size = text.size()
                 text.draw(at: NSPoint(x: rect.minX + glyph.size.width + 3, y: rect.midY - size.height / 2))

@@ -385,6 +385,8 @@ private struct AddPluginSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var error: String?
+    /// The plugin needs a newer engine (`EngineUpdateRequired`): the sheet offers the engine's update.
+    @State private var needsEngineUpdate = false
     @State private var adding: URL?
 
     var body: some View {
@@ -437,6 +439,13 @@ private struct AddPluginSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                if needsEngineUpdate, console.canUpdateEngine {
+                    Button("Update \(console.info.name)…") {
+                        dismiss()
+                        console.updateEngine()
+                    }
+                    .accessibilityIdentifier("add-plugin-update-engine")
+                }
                 Button("Add", action: add)
                     .keyboardShortcut(.defaultAction)
                     .disabled(EngineConsoleModel.repositoryURL(text) == nil || adding != nil)
@@ -449,6 +458,7 @@ private struct AddPluginSheet: View {
     private func add() {
         guard let url = EngineConsoleModel.repositoryURL(text), adding == nil else { return }
         error = nil
+        needsEngineUpdate = false
         adding = url
         Task {
             do {
@@ -457,6 +467,7 @@ private struct AddPluginSheet: View {
                 if console.trustPrompt == nil { dismiss() }
             } catch {
                 self.error = EngineConsoleModel.describe(error)
+                needsEngineUpdate = error is EngineUpdateRequired
             }
             adding = nil
         }

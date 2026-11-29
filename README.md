@@ -238,10 +238,17 @@ own catalog, downloads and memory. MESEngineUI supplies the rest:
   and power through private interfaces. An App Store build turns it off and keeps thermal pressure.
 - **Menu bar:** the engine's icon with its active-job count, or live CPU, GPU and memory readings; its menu shows the running
   job, what's waiting and what's in memory.
+- **The engine's own update:** an engine that learns of a newer version of itself sets `console.engineUpdate` (and
+  `engineUpdateStaged` once it's downloaded and waiting for the queue to empty) and `console.onEngineUpdate`, its own
+  action. The console then shows a banner above every page with the version, a Release Notes link and an Update button;
+  the menu-bar icon carries a dot and its menu an "Update to …" item above "Open Queue". A plugin backend that throws
+  `EngineUpdateRequired(neededVersion:)` from an add gets the same button on the Add a Plugin sheet. With no update set,
+  none of it shows.
 
 The gallery runs it over the mock engine, with jobs arriving every few seconds. The mock's models come in two mock
 plugins, and two real worker processes hold memory, so the Plugins page and the System page's per-process memory work
-as they do in Gaea:
+as they do in Gaea. It also shows an update of the engine itself; the Engine Update menu switches between none,
+available and staged, and adding `example/needs-newer-engine` on the Plugins page shows the sheet's update button:
 
 ```bash
 swift run mes-console-gallery
@@ -251,7 +258,10 @@ swift run mes-console-gallery
 
 ![The System page's memory across the host and two worker processes](docs/images/console-system-memory-light.png)
 
-`--snapshot <dir>` renders the Plugins, Models and System pages offscreen, in light and dark, then quits:
+![The banner for the engine's own update, above the Plugins page](docs/images/console-engine-update-light.png)
+
+`--snapshot <dir>` renders the Plugins, Models and System pages offscreen, then the engine's update (available, staged
+and none), in light and dark, then quits:
 
 ```bash
 swift run mes-console-gallery --snapshot /tmp/mes-console

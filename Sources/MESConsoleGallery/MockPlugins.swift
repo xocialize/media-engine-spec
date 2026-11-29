@@ -68,6 +68,12 @@ struct MockPluginBackend: EnginePluginBackend {
             try await Task.sleep(for: .milliseconds(600))
             throw MESError(.notFound, "\(owner)/\(name) has no release with a .gaeaplugin.zip.")
         }
+        if parts.contains(where: { $0.lowercased().contains("newer") }) {
+            // A plugin whose manifest asks for a newer engine: the sheet offers the engine's update (AB-A-0305).
+            try await Task.sleep(for: .milliseconds(600))
+            throw EngineUpdateRequired(neededVersion: "1.7.0",
+                                       message: "v0.1.1 needs MES Mock Engine 1.7.0 or later: update MES Mock Engine first.")
+        }
         try await simulate(progress)
         let ours = owner.lowercased() == "xocialize"
         let team = ours ? MockPluginStore.ourTeam : EngineTeam(id: "ABCDE12345", name: "Example Labs")

@@ -23,8 +23,9 @@ import PackageDescription
 //                  per model, a System monitor and the menu-bar item. Every Pixel Agency engine shares it. The
 //                  `SystemSensors` trait (default on) adds temperatures, fans and power, read through private
 //                  interfaces; an App Store build turns it off. A Plugins page for engines whose models come as plugins,
-//                  and engine memory summed over a host and its worker processes (Gaea). `mes-console-gallery` previews
-//                  it over the mock engine.
+//                  and engine memory summed over a host and its worker processes (Gaea). The engine's own update: a
+//                  banner, a mark on the menu-bar icon and a menu item. `mes-console-gallery` previews it over the mock
+//                  engine.
 //   MESConformance the conformance suite (BASE-nnn, IMAGE-nnn, AUDIO-nnn, VIDEO-nnn, MESH-nnn) and `mes-conformance`,
 //                  its CLI.
 //   MockEngineCore the Image, Audio, Video and Mesh profiles' operations with synthetic, rule-abiding results

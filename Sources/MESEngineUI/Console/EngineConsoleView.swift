@@ -20,7 +20,11 @@ public struct EngineConsoleView: View {
         NavigationSplitView {
             sidebar.navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 280)
         } detail: {
-            detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 0) {
+                // The engine's own update, above whichever page is open (AB-A-0305).
+                if let update = console.engineUpdate { EngineUpdateBanner(console: console, update: update) }
+                detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .frame(minWidth: Tokens.Layout.minWindowWidth, minHeight: Tokens.Layout.minWindowHeight)
     }

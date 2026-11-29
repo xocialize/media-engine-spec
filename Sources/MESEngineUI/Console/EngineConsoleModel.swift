@@ -74,6 +74,16 @@ public final class EngineConsoleModel {
     public var modeSummary: String?
     public var section: ConsoleSection = .queue
 
+    /// A newer version of the engine app itself, when the engine knows of one. Set, the console shows a banner above
+    /// every page and the menu-bar item a mark and an "Update to …" item; nil, neither is there.
+    public var engineUpdate: EngineUpdate?
+    /// `engineUpdate` is downloaded and waiting: the engine installs it once no job is running.
+    public var engineUpdateStaged = false
+    /// What the banner's button, the menu item and the Add a Plugin sheet's "Update …" button do: the engine's own
+    /// action, such as opening its Settings on Updates or starting the install. Without it they show the update and
+    /// offer no button.
+    @ObservationIgnored public var onEngineUpdate: (@MainActor () -> Void)?
+
     public private(set) var activity = EngineActivity()
     public private(set) var models: [EngineModel] = []
     public private(set) var operations: [Descriptor] = []
