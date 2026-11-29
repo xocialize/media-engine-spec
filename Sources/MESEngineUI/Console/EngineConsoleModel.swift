@@ -81,8 +81,8 @@ public final class EngineConsoleModel {
     public var engineUpdateStaged = false
     /// What the banner's button, the menu item and the Add a Plugin sheet's "Update …" button do: the engine's own
     /// action, such as opening its Settings on Updates or starting the install. Without it they show the update and
-    /// offer no button.
-    @ObservationIgnored public var onEngineUpdate: (@MainActor () -> Void)?
+    /// offer no button. Observed, so it may be set before or after `engineUpdate`.
+    public var onEngineUpdate: (@MainActor () -> Void)?
 
     public private(set) var activity = EngineActivity()
     public private(set) var models: [EngineModel] = []

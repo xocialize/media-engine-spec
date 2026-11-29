@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import MESCore
 @testable import MESEngineUI
+import Observation
 import Testing
 
 // The engine's own update (AB-A-0305): the model's state and titles, the action, the typed "engine too old" error from
@@ -37,6 +38,16 @@ struct EngineUpdateTests {
         #expect(console.canUpdateEngine)
         console.updateEngine()
         #expect(calls == 1)
+    }
+
+    @Test("Setting the action after the update is observed, so a banner already showing gains its button")
+    func actionSetLater() async {
+        let console = console()
+        console.engineUpdate = EngineUpdate(version: "1.10.0")
+        let changed = Flag()
+        withObservationTracking { _ = console.canUpdateEngine } onChange: { changed.set() }
+        console.onEngineUpdate = {}
+        #expect(changed.value && console.canUpdateEngine)
     }
 
     @Test("An add that needs a newer engine throws EngineUpdateRequired with the version, and reads as a sentence")
@@ -76,4 +87,9 @@ struct EngineUpdateTests {
         #expect(try pixels(plain) == pixels(same))
         #expect(try pixels(plain) != pixels(marked))
     }
+}
+
+final class Flag: @unchecked Sendable {
+    private(set) var value = false
+    func set() { value = true }
 }

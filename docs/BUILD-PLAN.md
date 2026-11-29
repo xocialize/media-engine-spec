@@ -830,7 +830,7 @@ Minor releases (Base 0.1 gains optional fields; old engines and clients still va
 - **`v0.16.0`** (2026-11-29; Gaea's AB-A-0305, from the operator's ask of 2026-11-16 that an engine's own update be
   hard to miss): **a place for the engine's own update in MESEngineUI.**
   - **`EngineConsoleModel`:** `engineUpdate: EngineUpdate?` (the type the Plugins page uses), `engineUpdateStaged`
-    (downloaded, installs once no job is running) and `onEngineUpdate`, the engine's own action. Also
+    (downloaded, installs once no job is running) and `onEngineUpdate`, the engine's own action, set in any order. Also
     `engineUpdateActionTitle` ("Update to Gaea 1.10.0…"), `engineUpdateHeadline`, `canUpdateEngine` and
     `updateEngine()`.
   - **`EngineConsoleView`:** a banner above every page (and above "The engine stopped"): the version, the notes or
@@ -842,13 +842,15 @@ Minor releases (Base 0.1 gains optional fields; old engines and clients still va
   - **Add a Plugin sheet:** a backend that throws `EngineUpdateRequired(neededVersion:message:)` gets an
     "Update <name>…" button beside Cancel, which closes the sheet and runs the engine's action.
   - **Additive:** no initializer or protocol requirement changed; with `engineUpdate` nil the console and the menu
-    are as they were (the gallery's Plugins, Models and System snapshots match v0.15.1's but for the port and the
-    clock).
+    are as they were (the gallery's Plugins and Models snapshots match v0.15.1's but for the port; the live window
+    with the update cleared shows no banner and the menu no item).
   - **Gallery:** `mes-console-gallery` shows an update; its button stages it; an Engine Update menu switches between
     none, available and staged; `example/needs-newer-engine` fails an add with the typed error; `--snapshot` adds
     `console-engine-update`, `-staged` and `-none`.
-  - 214 tests pass (210 before). Seen running: the banner, the menu item above "Open Queue", one click from each
-    button to the action, the sheet's button, and nothing left with the update cleared (AppProbe on the gallery).
+  - 215 tests pass (210 before). Seen running (AppProbe on the gallery): the banner, the menu item above "Open
+    Queue", one click from the banner, the menu item and the sheet's button to the action, and nothing left with the
+    update cleared. The dot on the real menu bar wasn't captured (the status item can't be screenshot); it was read
+    from an 8× render of the icon and the item's accessibility text.
 
 ## Next: Image after 0.1
 
