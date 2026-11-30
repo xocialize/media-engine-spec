@@ -138,6 +138,9 @@ struct MCPBindingTests {
             #expect(fill.isError != true, "\(text(fill))")
             #expect(try job(fill).outcome == .succeeded)
 
+            // After a fallback the summary names the model that produced the result (Base §10.1), with the warning.
+            let fellBack = text(try await callTool(client, "image_fill", ["image": dataURL(image), "mask": dataURL(mask), "prompt": "unpaintable"]))
+            #expect(fellBack.contains("Model: mock-inpaint · Apache-2.0") && fellBack.contains("Warning [model_fallback]"), "\(fellBack)")
             let badURL = try await callTool(client, "image_fill", ["image": "https://example.com/a.png", "mask": dataURL(mask)])
             #expect(badURL.isError == true && text(badURL).contains("input_invalid"))
             let unknown = try await callTool(client, "image_generate", ["prompt": "x", "bogus": 1])

@@ -156,7 +156,15 @@ enum BaseTests {
             try check(!result.outputs.isEmpty, "no outputs")
             try check(result.provenance.engine.id == p.info.id, "provenance names engine \(result.provenance.engine.id), not \(p.info.id)")
             try check(d.models.contains { $0.id == result.provenance.model.id }, "provenance names model \(result.provenance.model.id), which \(d.operation) doesn't offer")
-            try check(job.plan?.model.id == result.provenance.model.id, "plan and provenance name different models")
+            // §10.1: provenance names the model that produced the output. That is the plan's, unless the job fell back:
+            // then substituted_for names the plan's model, and the job warns model_fallback.
+            if let chosen = result.provenance.substitutedFor {
+                try check(chosen.id == job.plan?.model.id, "substituted_for names \(chosen.id), not the plan's model")
+                try check(chosen.id != result.provenance.model.id, "substituted_for names the model that produced the output")
+                try check(job.warnings.contains { $0.code == BaseWarningCode.modelFallback }, "another model produced the output without a model_fallback warning")
+            } else {
+                try check(job.plan?.model.id == result.provenance.model.id, "plan and provenance name different models, with no substituted_for")
+            }
             try check(job.retention.outputsExpireAt != nil, "a held job has no outputs_expire_at")
             await p.confirm(job)
             return nil

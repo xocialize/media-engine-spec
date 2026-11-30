@@ -417,7 +417,8 @@ struct MCPToolbox: Sendable {
 
     func render(_ job: Job, client: String, baseURL: String) async -> CallTool.Result {
         var lines = ["\(job.operation) · \(job.id) · \(job.state.rawValue)\(job.outcome.map { " (\($0.rawValue))" } ?? "")"]
-        if let model = job.plan?.model ?? job.result?.provenance.model {
+        // Once there is a result, the model that produced it (§10.1): a fallback makes it another than the plan's.
+        if let model = job.result?.provenance.model ?? job.plan?.model {
             lines.append("Model: \(model.id) · \(model.license.spdx) · commercial use \(Self.commercial(model.license.commercialUse))"
                 + Self.attributionSuffix(model.license) + (model.license.notice.map { " · \($0)" } ?? ""))
         }

@@ -69,12 +69,13 @@ examples = {
             "limits": {"max_width": 4096, "max_height": 4096, "max_megapixels": 16},
             "quality_tiers": ["draft", "standard", "best"],
             "models": [
-                {"id": "lama", "title": "LaMa", "license": APACHE, "memory_class": "small", "speed_class": "fast",
-                 "quality_tiers": ["draft"]},
-                {"id": "klein-4b", "title": "FLUX.2 Klein 4B", "license": APACHE, "memory_class": "medium",
-                 "speed_class": "fast", "quality_tiers": ["standard"], "default": True},
+                # Image §2.1 (RFC 0012): each offer says whether it paints the prompt; the port's licence is beside the weights'.
+                {"id": "lama", "title": "LaMa", "license": APACHE, "port_license": "Apache-2.0", "memory_class": "small",
+                 "speed_class": "fast", "quality_tiers": ["draft"], "supports": {"prompt": False}},
+                {"id": "klein-4b", "title": "FLUX.2 Klein 4B", "license": APACHE, "port_license": "MIT", "memory_class": "medium",
+                 "speed_class": "fast", "quality_tiers": ["standard"], "default": True, "supports": {"prompt": True}},
                 {"id": "qwen-image-edit", "title": "Qwen-Image-Edit", "license": APACHE, "memory_class": "xlarge",
-                 "speed_class": "slow", "quality_tiers": ["best"]},
+                 "speed_class": "slow", "quality_tiers": ["best"], "supports": {"prompt": True}},
             ],
             "remote": {"possible": False},
         }],
@@ -1299,6 +1300,51 @@ examples.update({
         },
         "retention": {"outputs_expire_at": "2026-11-15T17:02:03Z", "record_expires_at": "2026-11-16T16:02:03Z"},
         "created_at": "2026-11-15T16:02:00Z", "updated_at": "2026-11-15T16:02:03Z",
+    },
+})
+
+# RFC 0012: what ran. A prompted extend whose model painted the border and whose seam an inpainter bridged, with the
+# quant and the port's licence of each; and a fill that fell back, so provenance names the model that produced it.
+KLEIN = {"id": "klein-4b", "title": "FLUX.2 Klein 4B", "license": APACHE}
+LAMA = {"id": "lama-inpaint", "title": "LaMa", "license": APACHE}
+GAEA = {"id": "eng_7c11d0", "name": "Gaea", "implementation": "gaea", "version": "1.13.0"}
+examples.update({
+    "job-holding-extend-seam.json": {
+        "id": "job_01JF10", "operation": "image.extend", "state": "holding", "outcome": "succeeded",
+        "plan": {"model": {**KLEIN, "port_license": "MIT"},
+                 "effective": {"quality": "standard", "seed": 3, "canvas": {"left": 0, "top": 0, "right": 256, "bottom": 0}}},
+        "warnings": [],
+        "result": {
+            "outputs": [{"index": 0, "name": "image", "kind": "image", "media_type": "image/png", "bytes": 1482210,
+                         "sha256": H("extend-seam"), "href": "/mes/v0/jobs/job_01JF10/outputs/0", "width": 1280, "height": 768}],
+            "effective": {"quality": "standard", "seed": 3, "canvas": {"left": 0, "top": 0, "right": 256, "bottom": 0},
+                          "model_params": {"model": "klein-4b", "steps": 4, "seam": "lama-inpaint"}},
+            "provenance": {"engine": GAEA, "operation": "image.extend", "profile_version": "0.1",
+                           "model": {**KLEIN, "revision": "0.5.0", "quant": "int8", "port_license": "MIT"},
+                           "helpers": [{**LAMA, "role": "seam", "revision": "0.2.2", "quant": "fp16", "port_license": "Apache-2.0"}],
+                           "seed": 3,
+                           "timings": {"received_at": "2026-11-29T20:00:00Z", "queue_ms": 3, "run_ms": 9200}},
+        },
+        "retention": {"outputs_expire_at": "2026-11-29T21:00:10Z", "record_expires_at": "2026-11-30T20:00:10Z"},
+        "created_at": "2026-11-29T20:00:00Z", "updated_at": "2026-11-29T20:00:10Z",
+    },
+    "job-holding-fill-fallback.json": {
+        "id": "job_01JF11", "operation": "image.fill", "state": "holding", "outcome": "succeeded",
+        "plan": {"model": {**KLEIN, "port_license": "MIT"}, "effective": {"quality": "standard", "seed": 3}},
+        "warnings": [{"code": "model_fallback",
+                      "message": "FLUX.2 Klein 4B didn't paint the area usably twice; LaMa filled it instead."}],
+        "result": {
+            "outputs": [{"index": 0, "name": "image", "kind": "image", "media_type": "image/png", "bytes": 1203310,
+                         "sha256": H("fill-fallback"), "href": "/mes/v0/jobs/job_01JF11/outputs/0", "width": 1024, "height": 768}],
+            "effective": {"quality": "standard",
+                          "model_params": {"model": "klein-4b", "steps": 4, "rejected": "marker", "fallback": "lama-inpaint"}},
+            "provenance": {"engine": GAEA, "operation": "image.fill", "profile_version": "0.1",
+                           "model": {**LAMA, "revision": "0.2.2", "quant": "fp16", "port_license": "Apache-2.0"},
+                           "substituted_for": {"id": "klein-4b", "title": "FLUX.2 Klein 4B"},
+                           "timings": {"received_at": "2026-11-29T20:05:00Z", "queue_ms": 2, "run_ms": 15100}},
+        },
+        "retention": {"outputs_expire_at": "2026-11-29T21:05:16Z", "record_expires_at": "2026-11-30T20:05:16Z"},
+        "created_at": "2026-11-29T20:05:00Z", "updated_at": "2026-11-29T20:05:16Z",
     },
 })
 

@@ -104,11 +104,15 @@
             "commercial_use": true,
             "terms_url": "https://www.apache.org/licenses/LICENSE-2.0"
           },
+          "port_license": "Apache-2.0",
           "memory_class": "small",
           "speed_class": "fast",
           "quality_tiers": [
             "draft"
-          ]
+          ],
+          "supports": {
+            "prompt": false
+          }
         },
         {
           "id": "klein-4b",
@@ -118,12 +122,16 @@
             "commercial_use": true,
             "terms_url": "https://www.apache.org/licenses/LICENSE-2.0"
           },
+          "port_license": "MIT",
           "memory_class": "medium",
           "speed_class": "fast",
           "quality_tiers": [
             "standard"
           ],
-          "default": true
+          "default": true,
+          "supports": {
+            "prompt": true
+          }
         },
         {
           "id": "qwen-image-edit",
@@ -137,7 +145,10 @@
           "speed_class": "slow",
           "quality_tiers": [
             "best"
-          ]
+          ],
+          "supports": {
+            "prompt": true
+          }
         }
       ],
       "remote": {

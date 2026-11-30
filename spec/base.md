@@ -191,7 +191,7 @@ A descriptor states:
 | `outputs` | Each named output: `kind`, `media_types`, count range, and `stream?: {encodings}` for an output that can stream (§11) |
 | `limits` | E.g. `max_width`, `max_height`, `max_megapixels`, `max_duration_s`, and the limit fields the profile defines (`max_…`, `min_…`). The operation's limits are the most any offer allows (§6.4) |
 | `quality_tiers` | The tiers this operation offers: a non-empty subset of `draft`, `standard`, `best` |
-| `models` | The model offers: `id`, `title`, `license` (§10.2), `memory_class`, `speed_class`, `quality_tiers`, `default`, `named_only?`, `remote_provider?`, `notes?`, `adapters?`, `max_adapters?` (§6.3), `supports?`, `limits?` (§6.4) |
+| `models` | The model offers: `id`, `title`, `license` (§10.2), `port_license?` (§10.1), `memory_class`, `speed_class`, `quality_tiers`, `default`, `named_only?`, `remote_provider?`, `notes?`, `adapters?`, `max_adapters?` (§6.3), `supports?`, `limits?` (§6.4) |
 | `extensions` | Optional, namespaced extra parameters (§6.2) |
 | `remote` | Whether this operation may run at a remote provider, and which providers |
 | `retention` | `outputs_ttl_s` for this operation, if different from the engine's |
@@ -304,7 +304,8 @@ Rules:
    offers do. If none admits the request: 422 `unsupported_parameter` for a gate, `out_of_limits` for a limit, with
    `param` naming what no offer admits.
 3. **A named model** that doesn't support what the request uses gets the same answers. The engine MUST NOT ignore it
-   or substitute a model.
+   or substitute a model. This is about the choice, before anything runs: a model whose result turns out unusable is a
+   fallback (§10.1), which is always warned.
 4. **Warn keys** never narrow the choice.
 5. **Names.** Only keys Base or the profile defines, or `x-<vendor>.<name>` keys. Clients MUST ignore keys they don't
    know.
@@ -497,11 +498,40 @@ In `holding`, `result` holds:
 |---|---|
 | `outputs` | Each output: `index`, `name` (from the descriptor), `kind`, `media_type`, `bytes`, `sha256`, `href`, plus media facts: `width`, `height`, `duration_s`, `fps`, `frames`, `sample_rate`, `channels`, `bit_depth` as relevant. `frames` is a `video` output's frame count. On a `video` output, `sample_rate`, `channels` and `bit_depth` describe its audio track, and are present exactly when it has one. A `mesh` output reports `vertices` and `faces` (summed over its primitives), `bounds` (`{min, max}`, the axis-aligned box in scene space, in metres), `texture_size` (the largest texture's longest side, exactly when textured) and `joints` (exactly when skinned); the first three are REQUIRED ([RFC 0007](../rfcs/0007-mesh.md)). A `data` output MAY carry its JSON as `value` (≤ 64 KiB). |
 | `effective` | The normalized parameters actually used, e.g. the chosen `quality`, a snapped `size`, the `seed`. Model-specific detail MAY appear under `effective.model_params`. |
-| `provenance` | `engine {id, name, implementation, version}`, `operation`, `profile_version`, `model {id, title, revision?, license}`, `adapters? [{id, title?, revision?, license, strength}]`, `helpers? [{id, title?, revision?, license, role}]`, `voice? {id, title?, license?}` (§6.5), `remote_provider? {id, name, billed}`, `seed?`, `timings {received_at, started_at?, finished_at?, queue_ms?, prepare_ms?, run_ms?}`. `queue_ms` is receipt to start; `prepare_ms`, for a job that reported progress stage `preparing`, the time it spent there (downloading or loading its model); `run_ms` the rest of the run, so a first use's download never reads as run time |
+| `provenance` | `engine {id, name, implementation, version}`, `operation`, `profile_version`, `model {id, title, revision?, license, quant?, port_license?}`, `substituted_for? {id, title?}`, `adapters? [{id, title?, revision?, license, strength}]`, `helpers? [{id, title?, revision?, license, role, quant?, port_license?}]`, `voice? {id, title?, license?}` (§6.5), `remote_provider? {id, name, billed}`, `seed?`, `timings {received_at, started_at?, finished_at?, queue_ms?, prepare_ms?, run_ms?}`. `queue_ms` is receipt to start; `prepare_ms`, for a job that reported progress stage `preparing`, the time it spent there (downloading or loading its model); `run_ms` the rest of the run, so a first use's download never reads as run time |
 
 **Adapters and helpers.** `provenance.adapters` lists the adapters the job applied (§6.3), with the strength each
 ran at. `provenance.helpers` lists any other model that shaped the result without producing it, such as a text model
 that rewrote the prompt, with its `role`. Profiles register helper roles. Both are present only when not empty.
+
+**What ran** ([RFC 0012](../rfcs/0012-what-ran.md)). `provenance.model`, and each helper, MAY carry two more facts
+about the run:
+- `quant`: the stored precision of the weights that ran, as a lowercase id (`bf16`, `fp16`, `fp32`, `int8`, `int4`,
+  `ternary`; `^[a-z0-9][a-z0-9._-]*$`). It is the precision, not the name of an engine's configuration of it. An engine
+  that chooses the precision per job (by the memory free at the time, say) SHOULD report it: the same request and seed
+  give different results at different precisions. The registry is open, and a client shows an id it doesn't know as
+  written.
+- `port_license`: the SPDX id (or `LicenseRef-…`) of the code that runs the model, where that differs from the
+  weights' terms or is worth recording beside them. It is a fact about the code, and it is informational: it is not
+  part of the `license` object, a client applies no rule of §10.2 to it, and it takes no part in policy (§10.3). An
+  offer MAY state it too (§6), so a client can show it before a job runs.
+
+`plan.model` carries the offer's `port_license` and no `quant`: nothing has run when the plan is made.
+
+**A fallback.** `provenance.model` names the model that produced the output. That is the model the engine chose
+(`plan.model`), except when that model produced no usable result (it left the work undone, or couldn't take the
+request as it stood) and the engine had another model produce the output instead of failing the job. Then:
+1. `provenance.model` names the model that produced the output, with its own licence;
+2. `provenance.substituted_for` names the chosen model, `{id, title?}`. It carries no licence: the chosen model
+   contributed nothing to the output, so its terms and notices don't govern it, and a client applies §10.2 to
+   `provenance.model`, the adapters, the helpers and the voice, as always. `plan.model` still names the chosen model
+   in full;
+3. the job warns `model_fallback`, and `provenance.seed` is present only if the model that produced the output used
+   it;
+4. the model that produced the output is under the request's policy, as the chosen one was (§10.3).
+
+An engine MUST NOT name the chosen model in `provenance.model` for an output another model produced. A model that
+only repaired or finished the chosen model's output (a seam, a detail pass) didn't produce it: that is a helper.
 
 **Streamed outputs.** A streamed output is the concatenation of its chunks' samples, in `index` order, encoded as the
 output's media type. When that is PCM in the stream's sample format (`audio/wav` with 16-bit integer samples for
@@ -531,6 +561,8 @@ The `license` object on a model offer and on provenance:
 Rules ([RFC 0005](../rfcs/0005-video-in-base.md); rules 1 and 2 were Audio's A-8 and A-9):
 1. **Notices are shown.** A client MUST show a `notice`: with the offer, wherever it presents a result whose
    provenance names that model, adapter, helper or voice, and in the MCP text summary, whatever `commercial_use` says.
+   `provenance.substituted_for` (§10.1) doesn't count as naming a model here: it carries no licence, and the model it
+   names produced none of the result.
    A licence has a `notice` only when its terms require something shown; advisory text belongs in the offer's `notes`.
    When `commercial_use` isn't `true` and there is no notice, the client shows the `spdx` and `terms_url` instead.
    An `attribution` is shown wherever a notice would be, verbatim: styled as the client likes, never reworded or
@@ -569,6 +601,7 @@ Rules ([RFC 0005](../rfcs/0005-video-in-base.md); rules 1 and 2 were Audio's A-8
     engine MUST refuse with 422 `policy_unmet`.
   - A helper that doesn't satisfy it is left out, with the warning `helper_skipped_by_policy`, or the request is
     refused with 422 `policy_unmet`.
+  - A fallback (§10.1) runs only on a model that satisfies it. When none does, the job fails with `policy_unmet`.
 - **Voices.** `license: commercial-use` also requires a voice's own `license`, when it has one, to permit commercial
   use; if it doesn't, 422 `policy_unmet`.
 - **`accepted`.** The engine MUST NOT run a model, adapter, helper or voice whose licence has `user_accept_required`
@@ -782,7 +815,7 @@ Test IDs are `BASE-nnn` (Base) and `<PROFILE>-nnn` (profiles). The catalogue is 
 | Progress stages | `fetching`, `waiting`, `preparing`, `running`, `finishing` |
 | Event types | §11 |
 | Error codes | §12 |
-| Base warning codes | `seed_ignored`, `param_adjusted`, `remote_provider_used`, `model_substituted_by_policy`, `helper_skipped_by_policy` |
+| Base warning codes | `seed_ignored`, `param_adjusted`, `remote_provider_used`, `model_substituted_by_policy`, `helper_skipped_by_policy`, `model_fallback` (§10.1) |
 | Error reasons | `terms_not_accepted` (with `policy_unmet`, §10.3) |
 | Adapter kinds | `plain`, `ic` (§6.3) |
 | Base `supports` keys | `stream`, `seed`, `voices`, `watermark` (§6.4) |

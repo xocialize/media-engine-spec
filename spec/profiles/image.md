@@ -99,6 +99,7 @@ Model offers state what they support with `supports` and their own `limits` (Bas
 | Key | Operations | Type | Absent | Class |
 |---|---|---|---|---|
 | `negative_prompt` | prompted operations | boolean | `true` | Warn: `negative_prompt_ignored`. A descriptor whose every offer can't use one still omits it (§2) |
+| `prompt` | `fill`, `extend` | boolean | not stated | Warn: `prompt_ignored`. `true`: the model paints what the `prompt` says. `false`: it fills from the picture alone |
 | `composite` | `decompose` | boolean | `true` (the descriptor's outputs decide, as before) | Gate: an `outputs` that contains `composite` (§3.2) |
 | `subject` | `matte` | array of `box` · `points` | none: the offer takes no subject | Gate: a `subject` of that form (§3.3) |
 | `scores` | `locate` | boolean | `true` | Fact: every box carries a `score`. `false`: none does (§3.4) |
@@ -109,6 +110,23 @@ Limit fields, on a descriptor or an offer: Base's `max_width`, `max_height`, `ma
 `count` is held to `max_count` the same way: an offer that returns one box states `max_count: 1`.
 
 The keys' types are in [`supports.schema.json`](../../schemas/v0/profiles/image/supports.schema.json).
+
+**Whether an offer uses the prompt** ([RFC 0012](../../rfcs/0012-what-ran.md)). `fill` and `extend` take an optional
+`prompt`, and gather two kinds of model: one that paints what the prompt says, and an inpainter, which continues the
+picture and has no use for words.
+1. A descriptor of `fill` or `extend` that has a `prompt` input MUST state `supports.prompt` on every offer, `true`
+   or `false`.
+2. An offer without the key comes from an engine older than this rule. It states nothing: a client learns whether the
+   prompt was used only from the job's warnings.
+3. The key is a Warn key. A prompted request to an offer that states `false` runs, and warns `prompt_ignored`. With
+   no model named, an engine SHOULD choose an offer that states `true` for a request that has a prompt, when the tier
+   and the policy allow one. That is a preference among the offers that admit the request, not a gate: with no such
+   offer the request still runs.
+4. A client that needs the prompt honoured reads the offers first. When none states `true`, the engine has no model
+   that paints a prompt here.
+5. The key says what the model does, not what every job did. A job on an offer that states `true` can still fall back
+   to another model (Base §10.1); the warning `model_fallback` and `provenance.model` say so. A fallback doesn't also
+   warn `prompt_ignored`.
 
 ## 3. Operations
 
@@ -267,10 +285,15 @@ The profile adds these warning codes to Base's:
 | `prompt_rewritten` | The model received a rewritten `prompt` or `instruction` (§1.9) |
 | `prompt_enhance_ignored` | The requested `prompt_enhance` mode couldn't be honoured, or `enhance_prompt`'s target has no enhancer |
 | `prompt_enhance_failed` | A prompt enhancement failed, and the text went as typed |
+| `prompt_ignored` | The job has a `prompt` that its model, or the mode it ran in, doesn't use. On `fill` and `extend` the offer's `supports.prompt` says so beforehand (§2.1); an engine also raises it elsewhere, e.g. a `relight` model that only corrects exposure |
 | `nothing_found` | `locate` found nothing for the prompt, or `matte`'s `subject` selected nothing. The result is empty, and the job succeeded (§3.3, §3.4) |
 
 **Helper roles** (Base §10.1): `prompt_enhance`, a model that rewrote the prompt or instruction; `subject`, a model
-that picked out `matte`'s subject (§3.3).
+that picked out `matte`'s subject (§3.3); `seam`, a model that repainted a band where `extend`'s new content meets
+the original, after the job's model painted the content.
+
+A model that fills a region because the job's model left it unusable is not a helper: it produced the output, and
+Base §10.1's fallback applies.
 
 ## 5. Conformance (IMAGE-nnn)
 
@@ -302,6 +325,7 @@ An engine conforms to Image 0.1 for the operations it offers when:
 | IMAGE-019 | `locate` without a `prompt` is 400 `invalid_request`; a `count` above the descriptor's maximum, or above a named offer's `max_count`, is 422 `out_of_limits` |
 | IMAGE-020 | `matte` with a `subject`: for each offer and form it lists, a box around (or points on) one of two balls gives a `mask` and an `extract` that cover that ball and are empty over the other; `effective.subject` is the subject sent |
 | IMAGE-021 | `matte`'s `subject`: both forms, neither, a box outside the image or without area, a point outside the image, no points and points without an `include` are 400 `invalid_request`; a form to an offer that doesn't list it is 422 `unsupported_parameter` |
+| IMAGE-022 | `fill` and `extend` with a `prompt` input: every offer states `supports.prompt`; for one offer of each that states `false`, a prompted job named to it succeeds and warns `prompt_ignored` |
 
 The suite's pictures (it makes them; none ship): a red ball on white, 256 × 256, whose box is
 `{0.15, 0.15, 0.7, 0.7}`; two balls on white, 256 × 128, a red one on the left and a blue one on the right, each 80

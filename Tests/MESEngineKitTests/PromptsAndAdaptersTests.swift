@@ -111,7 +111,7 @@ struct PromptsAndAdaptersTests {
             #expect(on.warnings.map(\.code) == ["prompt_rewritten"] && on.warnings.first?.param == "prompt")
             #expect(on.result?.effective["prompt"]?.stringValue == rewrite && on.result?.effective["prompt_enhance"] == "on")
             #expect(on.result?.provenance.helpers == [HelperRef(id: "mock-enhancer", title: "Mock prompt enhancer", license: .apache2,
-                                                                  role: "prompt_enhance")])
+                                                                  role: "prompt_enhance", quant: "fp32")])
             #expect(conforms(try await client.get("/jobs/\(on.id)").body, to: "base/job.schema.json").isEmpty)
 
             let off = try await run("off")

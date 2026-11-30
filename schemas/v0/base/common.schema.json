@@ -94,7 +94,29 @@
         "id": { "$ref": "#/$defs/Id" },
         "title": { "type": "string" },
         "revision": { "type": "string" },
-        "license": { "$ref": "#/$defs/License" }
+        "license": { "$ref": "#/$defs/License" },
+        "quant": { "$ref": "#/$defs/Quant" },
+        "port_license": { "$ref": "#/$defs/PortLicense" }
+      }
+    },
+    "Quant": {
+      "description": "The stored precision of the weights that ran (§10.1), a lowercase id such as bf16, fp16, int8 or int4. Open: a client shows one it doesn't know as written.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "PortLicense": {
+      "description": "The SPDX id (or LicenseRef-…) of the code that runs the model (§10.1). Informational: it takes no part in notices (§10.2) or policy (§10.3).",
+      "type": "string",
+      "minLength": 1
+    },
+    "SubstitutedModel": {
+      "description": "The chosen model, when another produced the output (§10.1). It carries no licence: its terms don't govern a result it produced none of.",
+      "type": "object",
+      "required": ["id"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/Id" },
+        "title": { "type": "string" }
       }
     },
     "AdapterKind": { "enum": ["plain", "ic"] },
@@ -121,7 +143,9 @@
         "title": { "type": "string" },
         "revision": { "type": "string" },
         "license": { "$ref": "#/$defs/License" },
-        "role": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" }
+        "role": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "quant": { "$ref": "#/$defs/Quant" },
+        "port_license": { "$ref": "#/$defs/PortLicense" }
       }
     },
     "StreamEncoding": {

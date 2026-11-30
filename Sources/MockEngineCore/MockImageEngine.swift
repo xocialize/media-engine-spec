@@ -65,6 +65,22 @@ public struct MockImageEngine: MediaEngine {
     public static let segmenter = ModelOffer(id: "mock-segmenter", title: "Mock segmenter", license: mockLicense,
                                              memoryClass: .small, speedClass: .fast, qualityTiers: [.draft, .standard, .best])
 
+    /// `fill`'s and `extend`'s second offer (Image §2.1): it fills from the picture, so `supports.prompt` is `false` and a
+    /// prompt warns `prompt_ignored`. It is also the model `mock` falls back to, and the one that bridges `extend`'s seam.
+    public static let inpainter = ModelOffer(id: "mock-inpaint", title: "Mock inpainter", license: mockLicense,
+                                             memoryClass: .small, speedClass: .fast,
+                                             qualityTiers: [.draft, .standard, .best],
+                                             notes: "Fills from the surrounding picture; takes no prompt.",
+                                             supports: [ImageProfile.SupportsKey.prompt: false, "seed": false],
+                                             portLicense: "MIT")
+
+    /// A prompt `mock` can't paint on `fill` and `extend`: the job falls back to `mock-inpaint` (Base §10.1), so
+    /// `provenance.model` names that, `substituted_for` names `mock`, and the job warns `model_fallback`.
+    public static let unpaintablePrompt = "unpaintable"
+
+    /// The quant the mock reports for every model it runs (provenance `quant`), and its code's licence.
+    public static let quant = "fp32", portLicense = "Apache-2.0"
+
     /// The operations whose prompts the mock can enhance: those whose vocabulary has `prompt_enhance`.
     static let enhanceable: [String] = ImageProfile.operations.operations
         .filter { $0.value.vocabulary.contains(ImageProfile.Param.promptEnhance) }.keys.sorted()
@@ -125,7 +141,13 @@ public struct MockImageEngine: MediaEngine {
                                  speedClass: .fast, qualityTiers: [.draft, .standard, .best], isDefault: true,
                                  adapters: operation == "image.generate" ? adapters : nil,
                                  maxAdapters: operation == "image.generate" ? 2 : nil)]
+        models[0].portLicense = portLicense
         if operation == "image.enhance_prompt" { models = [enhancer] }
+        if operation == "image.fill" || operation == "image.extend" {
+            // §2.1: every offer says whether it uses the prompt.
+            models[0].supports = [ImageProfile.SupportsKey.prompt: true]
+            models.append(inpainter)
+        }
         if operation == ImageProfile.matte {
             // §3.3: the default takes a subject either way; the plain offer takes none.
             models[0].supports = [ImageProfile.SupportsKey.subject: .array(ImageProfile.subjectForms.map { .string($0) })]
@@ -287,6 +309,26 @@ public struct MockImageEngine: MediaEngine {
         if !context.extensions.isEmpty { effective["extensions"] = .object(context.extensions) }
         var outputs: [ProducedOutput] = []
         var helpers: [HelperRef] = []
+        // The model that produced the output, when it isn't the job's (Base §10.1): the inpainter, after a fallback.
+        var producedBy: ModelRef?
+        // Whether the job's model paints `prompt` on fill and extend. The inpainter never does, and warns when given
+        // one; `mock` can't paint `unpaintablePrompt`, and the inpainter then produces the output instead.
+        func paintsPrompt(_ prompt: String) -> Bool {
+            if context.model.id == Self.inpainter.id {
+                if !prompt.isEmpty {
+                    warnings.append(Warning(code: ImageProfile.WarningCode.promptIgnored,
+                                            message: "\(context.model.title) fills from the picture; the prompt isn't used.", param: "prompt"))
+                }
+                return false
+            }
+            if prompt == Self.unpaintablePrompt {
+                warnings.append(Warning(code: BaseWarningCode.modelFallback,
+                                        message: "\(context.model.title) didn't paint the area usably; \(Self.inpainter.title) filled it instead."))
+                producedBy = Self.inpainter.ref
+                return false
+            }
+            return true
+        }
 
         // Image §1.9: `auto` leaves the mock's prompts alone; `on` rewrites a prompt the request gave, and says so.
         if context.descriptor.params["properties"]?[ImageProfile.Param.promptEnhance] != nil {
@@ -340,13 +382,14 @@ public struct MockImageEngine: MediaEngine {
             let input = try loadImage("image")
             let mask = try loadMask(for: input)
             let strength = context.param("strength")?.numberValue ?? 1
-            let target = context.operation == "image.fill" ? Palette.color(prompt, seed: seed) : input.meanColor
+            let paints = context.operation == "image.fill" && paintsPrompt(prompt)
+            let target = paints ? Palette.color(prompt, seed: seed) : input.meanColor
             var r = input
             for y in 0..<r.height {
                 for x in 0..<r.width {
                     let m = mask[y * r.width + x]
                     guard m > 0 else { continue }                      // Image §1.7: black stays byte-identical
-                    let t = Double(m) / 255 * (context.operation == "image.fill" ? max(strength, 0.01) : 1)
+                    let t = Double(m) / 255 * (paints ? max(strength, 0.01) : 1)
                     let p = input[x, y]
                     r[x, y] = (Palette.blend(p.0, target.0, t), Palette.blend(p.1, target.1, t), Palette.blend(p.2, target.2, t), p.3)
                 }
@@ -356,10 +399,17 @@ public struct MockImageEngine: MediaEngine {
         case "image.extend":
             let input = try loadImage("image")
             let (left, top, right, bottom) = try Self.canvasInsets(context.params[ImageProfile.Param.canvas], width: input.width, height: input.height)
-            let fillColor = input.meanColor
+            // With a prompt, `mock` paints the border in the prompt's colour, and the inpainter bridges the seam: named in
+            // provenance.helpers with the role `seam` (Image §4).
+            let paints = !prompt.isEmpty && paintsPrompt(prompt)
+            let fillColor = paints ? Palette.color(prompt, seed: seed) : input.meanColor
             var r = Raster(width: input.width + left + right, height: input.height + top + bottom,
                            fill: (fillColor.0, fillColor.1, fillColor.2, 255))
             for y in 0..<input.height { for x in 0..<input.width { r[x + left, y + top] = input[x, y] } }
+            if paints {
+                helpers.append(HelperRef(id: Self.inpainter.id, title: Self.inpainter.title, license: Self.inpainter.license,
+                                         role: ImageProfile.HelperRole.seam))
+            }
             outputs.append(try png(r, "image"))
 
         case "image.upscale":
@@ -482,12 +532,15 @@ public struct MockImageEngine: MediaEngine {
         default:
             throw MESError(.unknownOperation, "The mock doesn't implement \(context.operation).")
         }
+        let ran = [context.model.id, producedBy?.id].compactMap { $0 } + helpers.map(\.id)
         return RunOutput(outputs: outputs, effective: effective,
-                         seed: ["image.generate", "image.edit", "image.fill", "image.relight", "image.colorize", "image.extend",
+                         seed: producedBy != nil || context.model.id == Self.inpainter.id ? nil : ["image.generate", "image.edit", "image.fill", "image.relight", "image.colorize", "image.extend",
                                 "image.enhance_prompt", "image.decompose"].contains(context.operation)
                              || (context.operation == ImageProfile.locate && context.model.usesSeed) ? seed : nil,
                          warnings: warnings, helpers: helpers,
-                         revisions: Dictionary(context.adapters.map { ($0.id, Self.adapterRevision) }, uniquingKeysWith: { a, _ in a }))
+                         revisions: Dictionary(context.adapters.map { ($0.id, Self.adapterRevision) }, uniquingKeysWith: { a, _ in a }),
+                         quants: Dictionary(ran.map { ($0, Self.quant) }, uniquingKeysWith: { a, _ in a }),
+                         portLicenses: [Self.inpainter.id: Self.inpainter.portLicense ?? Self.portLicense], producedBy: producedBy)
     }
 
     // MARK: - Helpers

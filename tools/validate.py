@@ -91,6 +91,8 @@ MANIFEST = {
     "job-request-matte-subject.json": "base/job-request.schema.json",
     "job-request-matte-subject-points.json": "base/job-request.schema.json",
     "job-holding-matte-subject.json": "base/job.schema.json",
+    "job-holding-extend-seam.json": "base/job.schema.json",
+    "job-holding-fill-fallback.json": "base/job.schema.json",
 }
 
 _cache = {}
@@ -395,6 +397,12 @@ def image_descriptor_checks(d):
             errs.append(f"{m['id']}: supports.subject without a 'subject' parameter in the descriptor (Image §3.3)")
         if d["operation"] != "image.matte" and "subject" in sup:
             errs.append(f"{m['id']}: supports.subject on {d['operation']}; it is matte's (Image §2.1)")
+        # Image §2.1 (RFC 0012): fill and extend offers say whether they use the prompt, when the descriptor takes one.
+        prompted = d["operation"] in ("image.fill", "image.extend")
+        if prompted and any(i["name"] == "prompt" for i in d["inputs"]) and "prompt" not in sup:
+            errs.append(f"{m['id']}: no supports.prompt on {d['operation']}, which takes a prompt (Image §2.1)")
+        if not prompted and "prompt" in sup:
+            errs.append(f"{m['id']}: supports.prompt on {d['operation']}; it is fill's and extend's (Image §2.1)")
         if d["operation"] != "image.locate" and "scores" in sup:
             errs.append(f"{m['id']}: supports.scores on {d['operation']}; it is locate's (Image §2.1)")
         most = props.get("count", {}).get("maximum")

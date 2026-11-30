@@ -112,6 +112,7 @@
         "operation": { "$ref": "common.schema.json#/$defs/OperationId" },
         "profile_version": { "$ref": "common.schema.json#/$defs/Version" },
         "model": { "$ref": "common.schema.json#/$defs/ModelRef" },
+        "substituted_for": { "$ref": "common.schema.json#/$defs/SubstitutedModel" },
         "adapters": {
           "type": "array",
           "minItems": 1,

@@ -13,6 +13,10 @@
         "voices": { "type": "integer", "minimum": 0 },
         "watermark": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
         "negative_prompt": { "type": "boolean" },
+        "prompt": {
+          "description": "fill, extend: whether the model paints what the prompt says (§2.1). false: it fills from the picture, and a prompt warns prompt_ignored. Absent: not stated.",
+          "type": "boolean"
+        },
         "composite": { "type": "boolean" },
         "subject": {
           "description": "matte: the forms of subject the offer takes (§3.3). Absent: none.",

@@ -487,6 +487,32 @@ enum ImageTests {
             }
             return Note("every matte offer takes both forms, so the gate's refusal wasn't sent.")
         },
+        ConformanceTest("IMAGE-022", "fill and extend: every offer says whether it uses the prompt (supports.prompt); one that doesn't still runs a prompted job, and warns prompt_ignored",
+                        spec: "Image §2.1, §4", applies: { p in
+                            ["image.fill", "image.extend"].contains { op in p.descriptor(op)?.inputs.contains { $0.name == "prompt" } == true } ? nil
+                                : "neither fill nor extend is offered with a prompt"
+                        }) { p in
+            var ran: [String] = []
+            for op in ["image.fill", "image.extend"] {
+                guard let d = p.descriptor(op), d.inputs.contains(where: { $0.name == "prompt" }) else { continue }
+                for m in d.models {
+                    try check(m.supports(ImageProfile.SupportsKey.prompt)?.boolValue != nil,
+                              "\(op): \(m.id) doesn't say whether it uses the prompt (supports.prompt)")
+                }
+                // One offer that doesn't use the prompt, named, with a prompt: it runs and says so.
+                guard let plain = d.models.first(where: { $0.supports(ImageProfile.SupportsKey.prompt)?.boolValue == false }),
+                      var request = p.minimalRequest(d) else { continue }
+                request.inputs?["prompt"] = .text("a small red ball")
+                request.model = plain.id
+                if !plain.qualityTiers.contains(.standard), let tier = plain.qualityTiers.first { request.params = ["quality": .string(tier.rawValue)] }
+                let job = try await p.succeed(request)
+                try check(job.warnings.contains { $0.code == ImageProfile.WarningCode.promptIgnored },
+                          "\(op): \(plain.id) says it doesn't use the prompt, and ran a prompted job without warning prompt_ignored")
+                await p.confirm(job)
+                ran.append("\(op) \(plain.id)")
+            }
+            return ran.isEmpty ? Note("Every offer uses the prompt: no prompted job was run.") : Note("ran: " + ran.joined(separator: ", ") + ".")
+        },
     ]
 
     /// An Image operation that takes a seed and that the suite can drive, with its minimal request (IMAGE-007).

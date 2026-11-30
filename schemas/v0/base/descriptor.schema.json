@@ -132,6 +132,7 @@
         "id": { "$ref": "common.schema.json#/$defs/Id" },
         "title": { "type": "string" },
         "license": { "$ref": "common.schema.json#/$defs/License" },
+        "port_license": { "$ref": "common.schema.json#/$defs/PortLicense" },
         "memory_class": { "enum": ["small", "medium", "large", "xlarge"] },
         "speed_class": { "enum": ["fast", "standard", "slow"] },
         "quality_tiers": {

@@ -46,6 +46,9 @@ public enum ImageProfile {
         /// `locate` found nothing for the prompt, or `matte`'s subject selected nothing (§3.3, §3.4): the result is
         /// empty, and the job succeeded.
         public static let nothingFound = "nothing_found"
+        /// The job has a prompt its model, or the mode it ran in, doesn't use (§4). On `fill` and `extend` the offer's
+        /// `supports.prompt` says so before the job is sent.
+        public static let promptIgnored = "prompt_ignored"
     }
 
     /// Helper roles the profile registers (§4, Base §10.1).
@@ -54,6 +57,8 @@ public enum ImageProfile {
         public static let promptEnhance = "prompt_enhance"
         /// A model that picked out `matte`'s subject (§3.3): a segmenter beside the matting model.
         public static let subject = "subject"
+        /// A model that repainted a band where `extend`'s new content meets the original (§4).
+        public static let seam = "seam"
     }
 
     /// One operation's normative requirements, from operations.json (shared by every profile's table).
@@ -70,6 +75,9 @@ public enum ImageProfile {
     public enum SupportsKey {
         /// Boolean, absent `true`, Warn: `negative_prompt_ignored`.
         public static let negativePrompt = "negative_prompt"
+        /// `fill`, `extend`: boolean, absent not stated, Warn: `prompt_ignored`. `true`: the model paints what the
+        /// prompt says; `false`: it fills from the picture.
+        public static let prompt = "prompt"
         /// `decompose`: boolean, absent `true`, Gate: an `outputs` that contains `composite`.
         public static let composite = "composite"
         /// `matte`: the forms of `subject` the offer takes (`box`, `points`); absent none, Gate: `subject` (§3.3).

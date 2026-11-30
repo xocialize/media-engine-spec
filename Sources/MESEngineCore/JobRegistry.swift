@@ -776,20 +776,35 @@ package actor JobRegistry {
         let now = Date()
         let ttl = record.descriptor.retention?.outputsTTLSeconds ?? config.outputsTTLSeconds
         record.job.plan?.effective = effective
+        // What ran (§10.1): the model that produced the outputs, which a fallback makes another than the chosen one, and
+        // each model's revision, quant and port licence by id.
+        let substitute = output.producedBy.flatMap { $0.id == record.model.id ? nil : $0 }
+        var model = substitute ?? ModelRef(id: record.model.id, title: record.model.title, license: record.model.license,
+                                           portLicense: record.model.portLicense)
+        model.revision = output.revisions[model.id] ?? model.revision
+        model.quant = output.quants[model.id] ?? model.quant
+        model.portLicense = output.portLicenses[model.id] ?? model.portLicense
+        let helpers = output.helpers.map { helper in
+            var helper = helper
+            helper.revision = helper.revision ?? output.revisions[helper.id]
+            helper.quant = helper.quant ?? output.quants[helper.id]
+            helper.portLicense = helper.portLicense ?? output.portLicenses[helper.id]
+            return helper
+        }
         record.job.result = JobResult(
             outputs: outputs, effective: effective,
             provenance: Provenance(
                 engine: .init(id: config.id, name: config.name, implementation: config.implementationName,
                               version: config.implementationVersion),
                 operation: record.request.operation, profileVersion: record.descriptor.profileVersion,
-                model: ModelRef(id: record.model.id, title: record.model.title, revision: output.revisions[record.model.id],
-                                license: record.model.license),
+                model: model,
+                substitutedFor: substitute == nil ? nil : SubstitutedModel(id: record.model.id, title: record.model.title),
                 adapters: record.adapters.isEmpty ? nil : record.adapters.map { a in
                     var ref = a.offer.ref(strength: a.strength)
                     ref.revision = output.revisions[a.id]
                     return ref
                 },
-                helpers: output.helpers.isEmpty ? nil : output.helpers, voice: record.voice?.ref,
+                helpers: helpers.isEmpty ? nil : helpers, voice: record.voice?.ref,
                 remoteProvider: record.model.remoteProvider, seed: output.seed,
                 timings: Self.timings(record, startedAt: startedAt, finishedAt: now)))
         record.job.state = .holding

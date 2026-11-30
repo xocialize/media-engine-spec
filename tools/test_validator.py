@@ -42,6 +42,15 @@ def delp(path):
 
 
 CASES = [
+    # RFC 0012: what ran.
+    ("job-holding-extend-seam.json", "base/job.schema.json", setp(["result", "provenance", "model", "quant"], "INT 8"), "a quant that isn't a lowercase id"),
+    ("job-holding-extend-seam.json", "base/job.schema.json", setp(["result", "provenance", "model", "license", "port_license"], "MIT"),
+     "a port licence inside the licence object"),
+    ("job-holding-extend-seam.json", "base/job.schema.json", setp(["result", "provenance", "helpers", 0, "port_license"], ""), "an empty port licence"),
+    ("job-holding-fill-fallback.json", "base/job.schema.json", setp(["result", "provenance", "substituted_for", "license"], {"spdx": "MIT", "commercial_use": True}),
+     "a licence on the chosen model of a fallback"),
+    ("job-holding-fill-fallback.json", "base/job.schema.json", setp(["result", "provenance", "substituted_for"], {"title": "Klein"}),
+     "a substituted_for without an id"),
     ("job-request-speak-stream.json", "profiles/audio/job-request.schema.json", setp(["params", "guidance"], 3),
      "audio request param outside the vocabulary"),
     ("job-request-speak-stream.json", "profiles/audio/job-request.schema.json", delp(["inputs", "text"]), "speak without its text"),
@@ -299,6 +308,12 @@ def main():
         example_case("job-request-matte-subject-points.json", setp(["params", "subject", "points", 0, "x"], 1.2), "subject", "a point outside the image"),
         example_case("job-holding-matte-subject.json", setp(["result", "effective", "subject", "box", "height"], 0), "subject",
                      "an effective subject box without area"),
+        # RFC 0012: whether an offer uses the prompt.
+        example_case("operations-image-fill.json", setp(["operations", 0, "models", 0, "supports", "prompt"], "no"), "supports", "supports.prompt that isn't a boolean"),
+        example_case("operations-image-fill.json", setp(["operations", 0, "models", 1, "supports"], {}), "supports.prompt",
+                     "a fill offer that doesn't say whether it uses the prompt"),
+        example_case("operations-image-locate-matte.json", setp(["operations", 1, "models", 0, "supports", "prompt"], True), "supports.prompt",
+                     "supports.prompt on an operation that isn't fill or extend"),
         example_case("operations-image-locate-matte.json", setp(["operations", 1, "models", 0, "supports", "subject"], ["box", "text"]), "supports",
                      "an unregistered subject form"),
         example_case("operations-image-locate-matte.json", setp(["operations", 1, "models", 0, "supports", "subject"], True), "supports",

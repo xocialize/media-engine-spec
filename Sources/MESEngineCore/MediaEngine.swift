@@ -240,11 +240,22 @@ public struct RunOutput: Sendable {
     public var helpers: [HelperRef]
     /// The pinned revisions of the weights that ran, by model or adapter id, for provenance's `revision` fields.
     public var revisions: [String: String]
+    /// The stored precision of the weights that ran, by model id (`bf16`, `int8`, …), for provenance's `quant` on the
+    /// model and on each helper that states none itself (Base §10.1).
+    public var quants: [String: String]
+    /// The SPDX id of the code that ran each model, by model id, for provenance's `port_license` on the model and on
+    /// each helper that states none itself. The job's model falls back to its offer's `port_license`.
+    public var portLicenses: [String: String]
+    /// The model that produced the outputs, when it isn't the one the job chose: a fallback after the chosen model's
+    /// result was unusable (Base §10.1). Provenance then names it as `model` and the chosen one as `substituted_for`.
+    /// The engine warns `model_fallback` itself, and holds this model to `context.policy` before running it.
+    public var producedBy: ModelRef?
 
     public init(outputs: [ProducedOutput], effective: [String: JSONValue] = [:], seed: Int? = nil, warnings: [Warning] = [],
-                helpers: [HelperRef] = [], revisions: [String: String] = [:]) {
+                helpers: [HelperRef] = [], revisions: [String: String] = [:], quants: [String: String] = [:],
+                portLicenses: [String: String] = [:], producedBy: ModelRef? = nil) {
         self.outputs = outputs; self.effective = effective; self.seed = seed; self.warnings = warnings; self.helpers = helpers
-        self.revisions = revisions
+        self.revisions = revisions; self.quants = quants; self.portLicenses = portLicenses; self.producedBy = producedBy
     }
 }
 

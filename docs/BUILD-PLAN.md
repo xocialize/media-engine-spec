@@ -852,6 +852,36 @@ Minor releases (Base 0.1 gains optional fields; old engines and clients still va
     update cleared. The dot on the real menu bar wasn't captured (the status item can't be screenshot); it was read
     from an 8× render of the icon and the item's accessibility text.
 
+- **`v0.17.0`** (2026-11-29; Gaea's AB-A-0357, AB-A-0358 and AB-A-0359, for PixelAgencyEditor's provenance, AB-A-0352):
+  **what ran, and whether an offer uses the prompt** ([RFC 0012](../rfcs/0012-what-ran.md)).
+  - **Base §10.1, the quant and the port's licence:** `provenance.model` and each helper gain optional `quant` (the
+    stored precision of the weights that ran: `bf16`, `int8`, …) and `port_license` (the SPDX id of the code that ran
+    the model). `port_license` is outside the `license` object and takes no part in notices or policy. A model offer
+    may state `port_license` too.
+  - **Base §10.1, a fallback:** `provenance.model` names the model that produced the output. When that isn't the
+    chosen model, `provenance.substituted_for {id, title?}` names the chosen one, with no licence, and the job warns
+    `model_fallback` (now a Base code). The operator decided this shape on 2026-11-29: only the producing model's terms
+    govern the result. The producing model is under the request's policy (§10.3).
+  - **Image §4:** helper role `seam` (a model that repainted the band where `extend`'s new content meets the
+    original); `prompt_ignored` registered.
+  - **Image §2.1:** `supports.prompt` on `fill` and `extend` offers, a boolean Warn key. A descriptor with a `prompt`
+    input states it on every offer; absent (an older engine) is "not stated".
+  - **MESCore:** `ModelRef.quant` and `.portLicense`, the same on `HelperRef`, `ModelOffer.portLicense`,
+    `SubstitutedModel`, `Provenance.substitutedFor`, `BaseWarningCode.modelFallback`,
+    `ImageProfile.WarningCode.promptIgnored`, `SupportsKey.prompt`, `HelperRole.seam`.
+  - **MESEngineCore:** `RunOutput.quants`, `.portLicenses` (by model id, as `revisions`) and `.producedBy`.
+    `JobRegistry` fills a helper's `revision`, `quant` and `port_license` by id when it states none.
+  - **MESEngineKit:** the MCP summary names the model from `provenance` once there is a result.
+  - **Mock:** `fill` and `extend` offer `mock` and `mock-inpaint`; the prompt `unpaintable` falls back; a prompted
+    `extend` names its seam helper.
+  - **Conformance:** IMAGE-022; BASE-020 allows a plan and a provenance that name different models only with
+    `substituted_for` and `model_fallback`.
+  - **Compatibility:** additive for a client that decodes leniently. A client that validates against the 0.16 schemas
+    rejects a result or descriptor carrying the new fields (`ModelRef`, `HelperRef`, `ModelOffer` and `Provenance` are
+    closed objects). A fallback's result names another model in `provenance.model` than it did.
+  - 223 tests pass (215 before); the example validator rejects 150 mutations (142 before). Not run: a real engine.
+    Gaea fills the fields (AB-T-0729).
+
 ## Next: Image after 0.1
 
 - **A model for `image.locate`:** Open Vision Banana 4B needs an MLX port (mlx-image); mlx-3d's twelve pictures with

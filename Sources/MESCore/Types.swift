@@ -36,6 +36,9 @@ public enum BaseWarningCode {
     public static let seedIgnored = "seed_ignored", paramAdjusted = "param_adjusted"
     public static let remoteProviderUsed = "remote_provider_used", modelSubstitutedByPolicy = "model_substituted_by_policy"
     public static let helperSkippedByPolicy = "helper_skipped_by_policy"
+    /// The chosen model produced no usable result, and another model produced the output (§10.1): `provenance.model` names
+    /// the one that did, and `provenance.substituted_for` the chosen one.
+    public static let modelFallback = "model_fallback"
 }
 
 // MARK: - Licence, providers, warnings (§10)
@@ -117,9 +120,25 @@ public struct ModelRef: Codable, Sendable, Equatable {
     public var title: String?
     public var revision: String?
     public var license: License
-    public init(id: String, title: String? = nil, revision: String? = nil, license: License) {
+    /// The stored precision of the weights that ran (§10.1): a lowercase id such as `bf16`, `fp16`, `int8`, `int4`.
+    /// Known only once a job ran, so a plan's model carries none.
+    public var quant: String?
+    /// The SPDX id of the code that runs the model (§10.1). Informational: no part of notices (§10.2) or policy (§10.3).
+    public var portLicense: String?
+    enum CodingKeys: String, CodingKey { case id, title, revision, license, quant; case portLicense = "port_license" }
+    public init(id: String, title: String? = nil, revision: String? = nil, license: License, quant: String? = nil,
+                portLicense: String? = nil) {
         self.id = id; self.title = title; self.revision = revision; self.license = license
+        self.quant = quant; self.portLicense = portLicense
     }
+}
+
+/// The chosen model, when another produced the output (§10.1: `provenance.substituted_for`). It carries no licence:
+/// its terms don't govern a result it produced none of. `plan.model` still names it in full.
+public struct SubstitutedModel: Codable, Sendable, Equatable {
+    public var id: String
+    public var title: String?
+    public init(id: String, title: String? = nil) { self.id = id; self.title = title }
 }
 
 /// An adapter a job applied (§6.3, §10.1), with the strength it ran at.
@@ -142,8 +161,15 @@ public struct HelperRef: Codable, Sendable, Equatable {
     public var revision: String?
     public var license: License
     public var role: String
-    public init(id: String, title: String? = nil, revision: String? = nil, license: License, role: String) {
+    /// The stored precision of the weights that ran, as `ModelRef.quant`.
+    public var quant: String?
+    /// The SPDX id of the code that runs the model, as `ModelRef.portLicense`.
+    public var portLicense: String?
+    enum CodingKeys: String, CodingKey { case id, title, revision, license, role, quant; case portLicense = "port_license" }
+    public init(id: String, title: String? = nil, revision: String? = nil, license: License, role: String,
+                quant: String? = nil, portLicense: String? = nil) {
         self.id = id; self.title = title; self.revision = revision; self.license = license; self.role = role
+        self.quant = quant; self.portLicense = portLicense
     }
 }
 
@@ -285,6 +311,9 @@ public struct ModelOffer: Codable, Sendable, Equatable {
     public var id: String
     public var title: String
     public var license: License
+    /// The SPDX id of the code that runs the model (§6, §10.1), so a client can show it before a job runs.
+    /// Informational: no part of notices or policy.
+    public var portLicense: String?
     public var memoryClass: MemoryClass?
     public var speedClass: SpeedClass?
     public var qualityTiers: [QualityTier]
@@ -313,11 +342,13 @@ public struct ModelOffer: Codable, Sendable, Equatable {
         case namedOnly = "named_only"
         case remoteProvider = "remote_provider"
         case maxAdapters = "max_adapters"
+        case portLicense = "port_license"
     }
     public init(id: String, title: String, license: License, memoryClass: MemoryClass? = nil, speedClass: SpeedClass? = nil,
                 qualityTiers: [QualityTier], isDefault: Bool? = nil, namedOnly: Bool? = nil, remoteProvider: RemoteProvider? = nil,
                 notes: String? = nil, adapters: [AdapterOffer]? = nil, maxAdapters: Int? = nil,
-                supports: [String: JSONValue]? = nil, limits: Descriptor.Limits? = nil) {
+                supports: [String: JSONValue]? = nil, limits: Descriptor.Limits? = nil, portLicense: String? = nil) {
+        self.portLicense = portLicense
         self.id = id; self.title = title; self.license = license; self.memoryClass = memoryClass
         self.speedClass = speedClass; self.qualityTiers = qualityTiers; self.isDefault = isDefault
         self.namedOnly = namedOnly; self.remoteProvider = remoteProvider; self.notes = notes
@@ -334,7 +365,7 @@ public struct ModelOffer: Codable, Sendable, Equatable {
     /// `supports.watermark` (§6.4, RFC 0008): the scheme whose imperceptible watermark every output of this model
     /// carries, e.g. `audioseal`. Absent: none stated.
     public var watermark: String? { supports?["watermark"]?.stringValue }
-    public var ref: ModelRef { ModelRef(id: id, title: title, license: license) }
+    public var ref: ModelRef { ModelRef(id: id, title: title, license: license, portLicense: portLicense) }
     /// The adapter offer with this id, if this model lists it.
     public func adapter(_ id: String) -> AdapterOffer? { adapters?.first { $0.id == id } }
     /// How many adapters one request may combine (§6.3: `max_adapters`, default 1).
@@ -877,7 +908,10 @@ public struct Provenance: Codable, Sendable, Equatable {
     public var engine: Engine
     public var operation: String
     public var profileVersion: String
+    /// The model that produced the output (§10.1).
     public var model: ModelRef
+    /// The chosen model, when `model` isn't it: a fallback after an unusable result, warned `model_fallback`.
+    public var substitutedFor: SubstitutedModel?
     /// The adapters the job applied (§6.3), with their strengths. Nil when none.
     public var adapters: [AdapterRef]?
     /// Other models that shaped the result (§10.1), e.g. a prompt enhancer. Nil when none.
@@ -890,11 +924,14 @@ public struct Provenance: Codable, Sendable, Equatable {
     enum CodingKeys: String, CodingKey {
         case engine, operation, model, adapters, helpers, voice, seed, timings
         case profileVersion = "profile_version", remoteProvider = "remote_provider"
+        case substitutedFor = "substituted_for"
     }
-    public init(engine: Engine, operation: String, profileVersion: String, model: ModelRef, adapters: [AdapterRef]? = nil,
+    public init(engine: Engine, operation: String, profileVersion: String, model: ModelRef,
+                substitutedFor: SubstitutedModel? = nil, adapters: [AdapterRef]? = nil,
                 helpers: [HelperRef]? = nil, voice: VoiceRef? = nil, remoteProvider: RemoteProvider? = nil, seed: Int? = nil,
                 timings: Timings) {
         self.engine = engine; self.operation = operation; self.profileVersion = profileVersion; self.model = model
+        self.substitutedFor = substitutedFor
         self.adapters = adapters; self.helpers = helpers; self.voice = voice
         self.remoteProvider = remoteProvider; self.seed = seed; self.timings = timings
     }
