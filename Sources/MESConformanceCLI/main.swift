@@ -31,6 +31,7 @@ struct EngineCommand: AsyncParsableCommand {
     @Option(help: "Observe output expiry (BASE-071) when the engine's outputs TTL is at most this many seconds.") var maxTTLWait = 30
     @Option(help: "This machine's address as a LAN engine sees it, for the grants test.") var grantHost: String?
     @Option(help: "Seconds to wait for each job before failing its test; a slow model may need more.") var jobTimeout = 180
+    @Option(help: "A browser origin on the engine's allowlist, for the CORS test (BASE-007); skipped without one.") var origin: String?
     @Option(help: "Only these tests, comma-separated (e.g. BASE-020,IMAGE-001,AUDIO-005,VIDEO-003).") var only: String?
     @Option(name: .shortAndLong, help: "Directory for report.json and report.md.") var out = "mes-conformance-report"
 
@@ -41,6 +42,7 @@ struct EngineCommand: AsyncParsableCommand {
         var options = Probe.Options()
         options.maxTTLWait = maxTTLWait
         options.grantHost = grantHost
+        options.allowedOrigin = origin
         guard jobTimeout > 0 else { throw ValidationError("--job-timeout must be positive.") }
         options.jobTimeout = TimeInterval(jobTimeout)
         var wire = Wire(baseURL: base, token: token, pinned: pin.flatMap(Self.data(hex:)))

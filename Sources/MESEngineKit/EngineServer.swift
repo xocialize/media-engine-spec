@@ -24,10 +24,14 @@ public final class MESEngineServer: Sendable {
     private let advertiser = EngineAdvertiser()
     /// Set once `makeApplication` has prepared the spool, for the operator API below.
     private let registryBox = Mutex<JobRegistry?>(nil)
+    /// The browser origins allowed now (Base §3.2): `configuration.allowedOrigins` at first, then whatever
+    /// `setAllowedOrigins(_:)` last set. Every request reads it.
+    let origins: OriginAllowlist
 
     public init(engine: any MediaEngine, configuration: EngineConfiguration) {
         self.engine = engine
         self.configuration = configuration
+        self.origins = OriginAllowlist(configuration.allowedOrigins)
     }
 
     /// Prepares the spool (wiping leftovers, Base §13 rule 3), loads descriptors, starts the retention sweeper and,
@@ -46,7 +50,7 @@ public final class MESEngineServer: Sendable {
             identity = id
         }
         await registry.start(tlsFingerprint: identity?.fingerprintHex)
-        let router = Routes.router(registry: registry, pairings: pairings, config: config, spool: spool)
+        let router = Routes.router(registry: registry, pairings: pairings, config: config, spool: spool, origins: origins)
         // The same router answers WebSocket upgrades, so `{path}/ws` runs the guard and auth middleware first.
         let server: HTTPServerBuilder = .mesEngine(router: router, idleTimeout: TimeAmount(config.idleTimeout),
                                                    tls: try identity?.tlsConfiguration(),
@@ -140,6 +144,66 @@ extension MESEngineServer {
     public func health() async -> Health? {
         await registry?.health()
     }
+
+    /// The browser origins the engine answers now (Base §3.2). `configuration.allowedOrigins` is only the first value.
+    public var allowedOrigins: Set<String> { origins.current }
+
+    /// Replaces the browser origins the engine answers, at once and without a restart: the next request, preflight or
+    /// not, is checked against the new list. Exact origins (`scheme://host[:port]`, as a browser sends `Origin`);
+    /// `null` and anything with `*` never match, even if listed. Works before and after the server starts.
+    public func setAllowedOrigins(_ origins: Set<String>) {
+        self.origins.set(origins)
+    }
+}
+
+// MARK: - Browsers (Base §3.2)
+
+/// The live allowlist both the guard and the CORS middleware read.
+final class OriginAllowlist: Sendable {
+    private let box: Mutex<Set<String>>
+    init(_ origins: Set<String>) { box = Mutex(origins) }
+    var current: Set<String> { box.withLock { $0 } }
+    func set(_ origins: Set<String>) { box.withLock { $0 = origins } }
+
+    /// True when `origin` is on the list. `null` (an opaque origin: a sandboxed frame, a file) and wildcards never are.
+    func allows(_ origin: String) -> Bool {
+        guard origin != "null", !origin.contains("*") else { return false }
+        return box.withLock { $0.contains(origin) }
+    }
+}
+
+/// What an engine tells a browser (Base §3.2). Fixed lists, from what the routes read and write.
+enum CORS {
+    static let allowMethods = "GET, POST, DELETE"
+    /// Every request header a route reads, beyond the CORS-safelisted ones.
+    static let allowHeaders = "Authorization, Content-Type, MES-Version, Idempotency-Key, Content-Digest, If-None-Match, "
+        + "Last-Event-ID, Prefer, Range, Mcp-Session-Id, MCP-Protocol-Version"
+    /// Every response header a client reads, beyond the CORS-safelisted ones.
+    static let exposeHeaders = "MES-Request-Id, MES-Version, Location, ETag, Retry-After, Content-Range, Accept-Ranges, "
+        + "Mcp-Session-Id"
+    static let maxAge = "600"
+
+    /// A preflight's own headers; `CORSMiddleware` adds the origin, `Vary` and the exposed headers.
+    static func preflight(_ request: Request) -> Response {
+        var headers = HTTPFields()
+        headers[.accessControlAllowMethods] = allowMethods
+        headers[.accessControlAllowHeaders] = allowHeaders
+        headers[.accessControlMaxAge] = maxAge
+        if request.headers[.accessControlRequestPrivateNetwork]?.lowercased() == "true" {
+            headers[.accessControlAllowPrivateNetwork] = "true"
+        }
+        return Response(status: .noContent, headers: headers, body: ResponseBody(byteBuffer: ByteBuffer()))
+    }
+
+    /// Marks a reply to an allowlisted origin readable by that origin's page.
+    static func stamp(_ response: inout Response, origin: String) {
+        response.headers[.accessControlAllowOrigin] = origin
+        response.headers[.accessControlExposeHeaders] = exposeHeaders
+        let vary = response.headers[values: .vary]
+        if !vary.contains(where: { $0.split(separator: ",").contains { $0.trimmingCharacters(in: .whitespaces).lowercased() == "origin" } }) {
+            response.headers.append(HTTPField(name: .vary, value: "Origin"))
+        }
+    }
 }
 
 // MARK: - Context and headers
@@ -177,6 +241,8 @@ extension HTTPField.Name {
     static let idempotencyKey = Self("Idempotency-Key")!
     static let contentDigest = Self("Content-Digest")!
     static let prefer = Self("Prefer")!
+    static let accessControlRequestPrivateNetwork = Self("Access-Control-Request-Private-Network")!
+    static let accessControlAllowPrivateNetwork = Self("Access-Control-Allow-Private-Network")!
 }
 
 // MARK: - Responses
@@ -204,6 +270,20 @@ enum Responses {
 }
 
 // MARK: - Middleware
+
+/// Outermost of all (Base §3.2): every reply to an allowlisted origin, errors, streams and downloads included, says
+/// that origin may read it. A request without `Origin`, or from an origin off the list, is untouched here.
+struct CORSMiddleware: RouterMiddleware {
+    typealias Context = MESRequestContext
+    let origins: OriginAllowlist
+
+    func handle(_ request: Request, context: Context, next: (Request, Context) async throws -> Response) async throws -> Response {
+        guard let origin = request.headers[.origin], origins.allows(origin) else { return try await next(request, context) }
+        var response = try await next(request, context)
+        CORS.stamp(&response, origin: origin)
+        return response
+    }
+}
 
 /// Outermost: turns every failure into the §12 error body, and stamps MES headers on every response.
 struct ErrorMiddleware: RouterMiddleware {
@@ -282,17 +362,24 @@ struct InterceptMiddleware: RouterMiddleware {
     }
 }
 
-/// Origin allowlist (§3.2), open-mode loopback rule (§3.3), version negotiation (§2).
+/// Origin allowlist and preflight (§3.2), open-mode loopback rule (§3.3), version negotiation (§2).
 struct GuardMiddleware: RouterMiddleware {
     typealias Context = MESRequestContext
     let config: EngineConfiguration
+    let origins: OriginAllowlist
 
     func handle(_ request: Request, context: Context, next: (Request, Context) async throws -> Response) async throws -> Response {
-        if let origin = request.headers[.origin], !config.allowedOrigins.contains(origin) {
+        let origin = request.headers[.origin]
+        if let origin, !origins.allows(origin) {
             throw MESError(.originNotAllowed, "Requests from \(origin) are not allowed.")
         }
         if config.mode == .open, !context.isLoopback {
             throw MESError(.forbidden, "This engine runs in open mode and accepts loopback requests only.")
+        }
+        // A browser's preflight carries no token and no MES-Version, so it is answered here, ahead of both.
+        let path = request.uri.path
+        if origin != nil, request.method == .options, path == config.basePath || path.hasPrefix(config.basePath + "/") {
+            return CORS.preflight(request)
         }
         if let version = request.headers[.mesVersion], !EngineConfiguration.baseVersions.contains(version) {
             var e = MESError(.unsupportedVersion, "MES-Version \(version) isn't supported.")
@@ -330,14 +417,15 @@ struct PairedAuthMiddleware: RouterMiddleware {
 
 enum Routes {
     static func router(registry: JobRegistry, pairings: PairingRegistry?, config: EngineConfiguration,
-                       spool: Spool) -> Router<MESRequestContext> {
+                       spool: Spool, origins: OriginAllowlist) -> Router<MESRequestContext> {
         let router = Router(context: MESRequestContext.self)
+        router.add(middleware: CORSMiddleware(origins: origins))
         router.add(middleware: ErrorMiddleware())
         if config.interceptor != nil || config.responseObserver != nil {
             router.add(middleware: InterceptMiddleware(basePath: config.basePath, interceptor: config.interceptor,
                                                        observer: config.responseObserver, maxBody: config.maxUploadBytes))
         }
-        router.add(middleware: GuardMiddleware(config: config))
+        router.add(middleware: GuardMiddleware(config: config, origins: origins))
         if let pairings { router.add(middleware: PairedAuthMiddleware(pairings: pairings, basePath: config.basePath)) }
         let api = router.group(RouterPath(config.basePath))
         let fileIO = FileIO()

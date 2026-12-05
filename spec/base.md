@@ -112,8 +112,36 @@ report.
 - **Bodies:** request and response bodies are JSON (`application/json`, UTF-8) unless stated otherwise.
 - **Request IDs:** every response SHOULD carry `MES-Request-Id`.
 - **Browsers:** an engine MUST refuse any request whose `Origin` header names an origin outside its allowlist, with
-  403 `origin_not_allowed`, before acting on it. The default allowlist is empty. This guards against cross-site
-  requests from web pages.
+  403 `origin_not_allowed`, before acting on it, a preflight included. The default allowlist is empty. This guards
+  against cross-site requests from web pages. The allowlist holds exact origins (`scheme://host[:port]`, as a browser
+  sends `Origin`). `null` and wildcards never match, even when listed.
+
+  For an origin **on** the allowlist, an engine MUST answer as CORS (the WHATWG Fetch standard) expects, so a page
+  served from it can call the engine:
+
+  1. **Preflight.** `OPTIONS` on any path under `{path}`, with that `Origin`, is answered 204 with:
+     - `Access-Control-Allow-Origin`: that origin, never `*`;
+     - `Access-Control-Allow-Methods`: at least `GET, POST, DELETE`;
+     - `Access-Control-Allow-Headers`: every request header the engine reads beyond the CORS-safelisted ones: at least
+       `Authorization`, `Content-Type`, `MES-Version` and `Idempotency-Key`, and also `If-None-Match`, `Last-Event-ID`,
+       `Range`, `Prefer`, `Content-Digest` and the MCP binding's session headers where the engine reads them;
+     - `Access-Control-Max-Age`;
+     - `Vary: Origin`;
+     - `Access-Control-Allow-Private-Network: true` when the preflight carries
+       `Access-Control-Request-Private-Network: true` (a public page calling an engine on a private or loopback
+       address).
+
+     A preflight needs no token in `paired` mode and no `MES-Version`: a browser sends neither on one. The §3.3
+     loopback rule still applies.
+  2. **Every other reply** to that origin, errors (§12), event streams (§11) and output downloads (§7.3) included,
+     carries `Access-Control-Allow-Origin` with that origin, `Vary: Origin`, and `Access-Control-Expose-Headers`
+     naming the response headers a client reads beyond the safelisted ones: at least `MES-Request-Id`, `MES-Version`,
+     `Location`, `ETag`, `Retry-After`, `Content-Range` and `Accept-Ranges`.
+  3. **No credentials.** An engine MUST NOT send `Access-Control-Allow-Credentials`. A page authenticates with the
+     `Authorization` header it sets itself, never with cookies.
+
+  A request without `Origin` (a native client) gets none of these headers, and is answered as if this rule did not
+  exist. An engine MAY let its operator change the allowlist while it runs.
 
 ### 3.3 Security modes
 
@@ -122,8 +150,8 @@ report.
 | `paired` | TLS, with a self-signed certificate the client pins at pairing | Any host | `Authorization: Bearer <token>` from pairing (§5) |
 | `open` | HTTP or TLS | **Loopback only.** An engine MUST NOT accept `open`-mode requests from other addresses. | None |
 
-`GET {path}/engine` and the pairing endpoints need no token. Every other endpoint MUST answer 401 `unauthorized`
-without a valid token in `paired` mode.
+`GET {path}/engine`, the pairing endpoints and a browser's preflight (§3.2) need no token. Every other endpoint MUST
+answer 401 `unauthorized` without a valid token in `paired` mode.
 
 ## 4. Engine information
 
@@ -794,7 +822,9 @@ Test IDs are `BASE-nnn` (Base) and `<PROFILE>-nnn` (profiles). The catalogue is 
 - **Pairing** (§5) resists a man in the middle on the LAN. Tokens are bearer tokens, valid only over the pinned TLS
   channel; engines store only their hashes.
 - **`open` mode** is loopback-only by rule (§3.3).
-- **Browsers** are refused unless allowlisted (§3.2).
+- **Browsers** are refused unless allowlisted (§3.2). An allowlisted origin is trusted with whatever its page's
+  user can do there: in `open` mode, everything a local client can. An operator SHOULD allowlist only origins they
+  control, and an engine SHOULD show the list to its operator.
 - **Grants** cannot be turned into a way to reach other hosts (§9 rule 2).
 - **Decompression bombs:** engines MUST enforce their `limits` on decoded media (pixels, frames, audio samples and
   seconds), not only on bytes: a small FLAC can decode to hours.

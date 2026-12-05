@@ -882,6 +882,30 @@ Minor releases (Base 0.1 gains optional fields; old engines and clients still va
   - 223 tests pass (215 before); the example validator rejects 150 mutations (142 before). Not run: a real engine.
     Gaea fills the fields (AB-T-0729).
 
+- **`v0.18.0`** (2026-12-05; Gaea's AB-A-0385, for vrmx-studio's web hair editor, AB-A-0384): **browsers from an
+  allowlisted origin** ([RFC 0013](../rfcs/0013-browsers.md)).
+  - **Base §3.2:** for an origin on the allowlist an engine answers the preflight (`OPTIONS` on any path under
+    `{path}`: 204 with `Access-Control-Allow-Origin` set to that origin, `-Allow-Methods`, `-Allow-Headers`, `-Max-Age`,
+    `Vary: Origin`, and `Access-Control-Allow-Private-Network: true` when asked). The preflight needs no token and no
+    `MES-Version`. Every other reply to that origin, errors, SSE and downloads included, carries
+    `Access-Control-Allow-Origin`, `Vary: Origin` and `Access-Control-Expose-Headers` (`MES-Request-Id`, `Location`, …).
+    `Access-Control-Allow-Credentials` is never sent.
+  - **Unchanged:** an origin off the list is refused with 403 `origin_not_allowed`, its preflight included; the list
+    is empty by default; `null` and wildcards never match, even when listed (AB-L-0218). A request without `Origin`
+    gets byte for byte what it got from v0.17.0. §3.3 lists the preflight with the endpoints that need no token; §17
+    says to allowlist only origins the operator controls.
+  - **MESEngineKit:** `CORSMiddleware`, outermost, adds the headers. `GuardMiddleware` answers the preflight after the
+    origin and loopback checks, ahead of version negotiation and paired auth. `MESEngineServer.setAllowedOrigins(_:)`
+    and `.allowedOrigins` hold the live list, so a host applies an operator's change without a restart.
+    `EngineConfiguration.allowedOrigins` is the list's first value.
+  - **Mock:** `mes-mock-engine --allow-origin <origin>` (repeatable).
+  - **Conformance:** BASE-004 also refuses an outside origin's preflight, and `Origin: null` and `*`. BASE-007 is new:
+    given an allowlisted origin (`mes-conformance engine … --origin <origin>`), it checks the preflight and that a GET
+    and a 404 are readable by that origin. Without `--origin` it is skipped.
+  - 231 tests pass (223 before); the release build is green; the example validator still rejects 150 of 150
+    mutations; `mes-conformance` against the mock with `--origin`: 117 passed, 0 failed. Not run: a real engine or a
+    real browser. Gaea adds the operator's setting (AB-A-0384).
+
 ## Next: Image after 0.1
 
 - **A model for `image.locate`:** Open Vision Banana 4B needs an MLX port (mlx-image); mlx-3d's twelve pictures with

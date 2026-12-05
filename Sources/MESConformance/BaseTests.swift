@@ -58,10 +58,54 @@ enum BaseTests {
                       "the error lists supported_versions including 0.1")
             return nil
         },
-        ConformanceTest("BASE-004", "A request from a browser origin outside the allowlist is refused with 403 origin_not_allowed", spec: "§3.2") { p in
+        ConformanceTest("BASE-004", "A request or preflight from a browser origin outside the allowlist is refused with 403 origin_not_allowed", spec: "§3.2") { p in
             let reply = try await p.wire.send("GET", "engine", headers: ["Origin": "https://conformance.invalid"])
             try expect(reply, 403, code: "origin_not_allowed", "Origin: https://conformance.invalid", schemas: p.schemas)
+            let preflight = try await p.wire.send("OPTIONS", "operations", headers: [
+                "Origin": "https://conformance.invalid", "Access-Control-Request-Method": "POST"], authorized: false)
+            try expect(preflight, 403, code: "origin_not_allowed", "a preflight from https://conformance.invalid", schemas: p.schemas)
+            for (r, what) in [(reply, "the refused GET"), (preflight, "the refused preflight")] {
+                try check(r.header("Access-Control-Allow-Origin") == nil, "\(what) carries no Access-Control-Allow-Origin")
+            }
+            for origin in ["null", "*"] {
+                let r = try await p.wire.send("GET", "engine", headers: ["Origin": origin])
+                try check(r.status == 403, "Origin: \(origin) answered \(r.status), not 403 (never null, no wildcards)")
+            }
             return nil
+        },
+        ConformanceTest("BASE-007", "An allowlisted origin: its preflight is 204 with the CORS headers, needing no token; its replies, errors too, are readable by it",
+                        spec: "§3.2", applies: { $0.options.allowedOrigin == nil ? "no allowlisted origin given (--origin)" : nil }) { p in
+            let origin = p.options.allowedOrigin!
+            func list(_ v: String?) -> Set<String> {
+                Set((v ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() })
+            }
+            func readable(_ r: Wire.Reply, _ what: String) throws {
+                try check(r.header("Access-Control-Allow-Origin") == origin,
+                          "\(what): Access-Control-Allow-Origin is \(r.header("Access-Control-Allow-Origin") ?? "missing"), not \(origin)")
+                try check(list(r.header("Vary")).contains("origin"), "\(what): no Vary: Origin")
+                try check(list(r.header("Access-Control-Expose-Headers")).contains("mes-request-id"),
+                          "\(what): MES-Request-Id isn't in Access-Control-Expose-Headers")
+            }
+            let preflight = try await p.wire.send("OPTIONS", "operations", headers: [
+                "Origin": origin, "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "mes-version,content-type,authorization,idempotency-key",
+                "Access-Control-Request-Private-Network": "true"], authorized: false)
+            try check(preflight.status == 204 || preflight.status == 200, "the preflight answered \(preflight.status), not 204")
+            try readable(preflight, "the preflight")
+            let methods = list(preflight.header("Access-Control-Allow-Methods"))
+            try check(methods.isSuperset(of: ["get", "post", "delete"]), "Access-Control-Allow-Methods lacks GET, POST or DELETE: \(methods.sorted())")
+            let allowed = list(preflight.header("Access-Control-Allow-Headers"))
+            try check(allowed.contains("*") == false, "Access-Control-Allow-Headers is a wildcard")
+            let missing = ["mes-version", "content-type", "authorization", "idempotency-key"].filter { !allowed.contains($0) }
+            try check(missing.isEmpty, "Access-Control-Allow-Headers lacks \(missing.joined(separator: ", "))")
+            try check(preflight.header("Access-Control-Allow-Private-Network") == "true",
+                      "asked, the preflight doesn't answer Access-Control-Allow-Private-Network: true")
+            try readable(try await p.wire.send("GET", "health", headers: ["Origin": origin]), "GET health")
+            let error = try await p.wire.send("GET", "jobs/job_conformance_missing", headers: ["Origin": origin])
+            try expect(error, 404, code: "not_found", "GET a missing job from \(origin)", schemas: p.schemas)
+            try readable(error, "a 404")
+            return preflight.header("Access-Control-Max-Age") == nil
+                ? Note("The preflight has no Access-Control-Max-Age, so browsers repeat it before each request (MUST, §3.2).") : nil
         },
         ConformanceTest("BASE-005", "Paired mode: the handshake needs no token; everything else answers 401 without one", spec: "§3.3",
                         applies: paired) { p in

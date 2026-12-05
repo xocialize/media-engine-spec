@@ -44,8 +44,10 @@ func failures(_ report: ConformanceReport) -> String {
 struct MockConformanceTests {
     @Test("Open mode: every applicable BASE, IMAGE, AUDIO, VIDEO and MESH test passes")
     func openMode() async throws {
-        try await serve(mockConfig()) { port in
-            let probe = try await Probe.connect(Wire(baseURL: URL(string: "http://127.0.0.1:\(port)/mes/v0")!))
+        try await serve(mockConfig { $0.allowedOrigins = ["http://127.0.0.1:5185"] }) { port in
+            var options = Probe.Options()
+            options.allowedOrigin = "http://127.0.0.1:5185"
+            let probe = try await Probe.connect(Wire(baseURL: URL(string: "http://127.0.0.1:\(port)/mes/v0")!), options: options)
             let report = await ConformanceRunner.run(probe)
             #expect(report.failed == 0, "\(failures(report))")
             #expect(report.conformsToBase && report.conformsToImage == true && report.conformsToAudio == true && report.conformsToVideo == true
@@ -141,18 +143,34 @@ struct MockConformanceTests {
         }
     }
 
+    @Test("BASE-007 skips without an origin, and fails when the engine doesn't answer that origin")
+    func browserOrigin() async throws {
+        try await serve(mockConfig()) { port in
+            let wire = Wire(baseURL: URL(string: "http://127.0.0.1:\(port)/mes/v0")!)
+            let skipped = await ConformanceRunner.run(try await Probe.connect(wire), only: ["BASE-007"])
+            #expect(skipped.results.map(\.status) == [.skip])
+            var options = Probe.Options()
+            options.allowedOrigin = "http://127.0.0.1:5185"
+            let failed = await ConformanceRunner.run(try await Probe.connect(wire, options: options), only: ["BASE-004", "BASE-007"])
+            #expect(failed.results.map(\.status) == [.pass, .fail], "\(failed.results.map { $0.detail ?? "" })")
+        }
+    }
+
     @Test("Paired mode, pairing as part of the run: auth, TLS identity and pairing tests pass too")
     func pairedMode() async throws {
-        let config = mockConfig { $0.mode = .paired; $0.pairingApproval = EngineConfiguration.approveAll }
+        let config = mockConfig {
+            $0.mode = .paired; $0.pairingApproval = EngineConfiguration.approveAll; $0.allowedOrigins = ["https://editor.example"]
+        }
         try await serve(config) { port in
             let (wire, run) = try await Probe.pair(baseURL: URL(string: "https://localhost:\(port)/mes/v0")!)
             var options = Probe.Options()
             options.pairing = run
+            options.allowedOrigin = "https://editor.example"
             let probe = try await Probe.connect(wire, options: options)
             let report = await ConformanceRunner.run(probe)
             #expect(report.failed == 0, "\(failures(report))")
             let ran = Set(report.results.filter { $0.status == .pass }.map(\.id))
-            #expect(ran.isSuperset(of: ["BASE-005", "BASE-006", "BASE-090", "BASE-052", "BASE-080", "BASE-035", "BASE-054"]))
+            #expect(ran.isSuperset(of: ["BASE-004", "BASE-005", "BASE-006", "BASE-007", "BASE-090", "BASE-052", "BASE-080", "BASE-035", "BASE-054"]))
         }
     }
 

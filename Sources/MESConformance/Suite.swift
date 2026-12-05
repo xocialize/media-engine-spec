@@ -46,6 +46,9 @@ public final class Probe: @unchecked Sendable {
         public var grantHost: String?
         /// How long `run` and `settle` wait for a job to leave the active states. A slow but correct model may need more.
         public var jobTimeout: TimeInterval = 180
+        /// A browser origin on the engine's allowlist, for BASE-007. Without one BASE-007 is skipped: the suite can't
+        /// know an engine's list.
+        public var allowedOrigin: String?
         public init() {}
     }
 

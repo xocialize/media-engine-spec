@@ -37,7 +37,10 @@ public struct EngineConfiguration: Sendable {
     /// Jobs run at once. A heavy engine runs one.
     public var concurrency: Int = 1
 
-    /// Browser origins allowed to call the engine. Empty refuses every request that carries an `Origin`.
+    /// Browser origins allowed to call the engine (Base §3.2): exact origins, `scheme://host[:port]`, as a browser sends
+    /// `Origin`. Empty refuses every request that carries an `Origin`. An allowed origin's preflight is answered and its
+    /// replies carry the CORS headers; `null` and anything with `*` never match. `MESEngineServer.setAllowedOrigins(_:)`
+    /// changes the list on a running server; this is its first value.
     public var allowedOrigins: Set<String> = []
     public var grants: Bool = true
     /// Keep assets for clients (Base §8.1): files reused across jobs, so an engine may cache what it derives from them.
