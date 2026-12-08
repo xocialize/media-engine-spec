@@ -283,6 +283,10 @@
         "image": {
           "kind": "image",
           "required": true
+        },
+        "question": {
+          "kind": "text",
+          "required": false
         }
       },
       "outputs": {

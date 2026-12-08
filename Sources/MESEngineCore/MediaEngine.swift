@@ -274,6 +274,13 @@ public enum ImageProfileRules {
             }
         }
         try validateSlots(request, descriptor: descriptor)
+        // §3.5 (RFC 0014): a question says something.
+        if descriptor.operation == ImageProfile.describe, let given = request.inputs?[ImageProfile.Input.question] {
+            guard case .text(let question) = given, !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw MESError(.invalidRequest, "image.describe's question is empty: ask something, or leave it out for a caption.",
+                               param: ImageProfile.Input.question)
+            }
+        }
         // §3.2: `decompose`'s outputs always include its layers (a rule outside the vocabulary schema's subset).
         if descriptor.operation == "image.decompose", let outputs = params[ImageProfile.Param.outputs]?.arrayValue,
            !outputs.contains(.string("layers")) {

@@ -20,15 +20,21 @@ public enum ImageProfile {
     /// The operations' input and output names the kit and the suite use (§3).
     public enum Input {
         public static let image = "image", prompt = "prompt", points = "points"
+        /// `describe`: a free question about the picture, answered as text (§3.5, RFC 0014).
+        public static let question = "question"
     }
     public enum Output {
         public static let mask = "mask", extract = "extract"
         /// `locate`: what was found, best first (§3.4, RFC 0010).
         public static let boxes = "boxes"
+        /// `describe`: the caption, alt text and tags, or (with a question) the answer (§3.5).
+        public static let description = "description"
     }
 
     /// `image.locate` (§3.4, RFC 0010) and `image.matte` (§3.3), by id.
     public static let locate = "image.locate", matte = "image.matte"
+    /// `image.describe` (§3.5).
+    public static let describe = "image.describe"
 
     /// The forms of `subject` (§3.3): what `supports.subject` lists.
     public static let subjectForms = ["box", "points"]
@@ -84,12 +90,41 @@ public enum ImageProfile {
         public static let subject = "subject"
         /// `locate`: boolean, absent `true`, Fact: every box carries a `score` (§3.4).
         public static let scores = "scores"
+        /// `describe`: boolean, absent `false`, Gate: a `question` input (§3.5, RFC 0014).
+        public static let question = "question"
     }
 
     /// Offer limit fields the profile defines (§2.1).
     public enum LimitField {
         /// `decompose`: the most layers the model returns.
         public static let maxLayerCount = "max_layer_count"
+    }
+
+    /// `describe`'s answer to a question (§3.5, RFC 0014): `{answer, json?, language?}`. `answer` is the model's reply as
+    /// it came; `json` is that reply parsed (`describeJSON`), present only when it is a JSON object or array.
+    public static func describeAnswer(_ reply: String, language: String? = nil) -> JSONValue {
+        var value: [String: JSONValue] = ["answer": .string(reply)]
+        if let json = describeJSON(reply) { value["json"] = json }
+        if let language { value["language"] = .string(language) }
+        return .object(value)
+    }
+
+    /// The JSON a reply holds (§3.5): the reply with surrounding whitespace trimmed and, when it then starts with three
+    /// backticks and ends with three, the fence lines taken off (an info string such as `json` included), parsed whole.
+    /// Only an object or an array counts. A preamble, a trailing remark, a scalar, or a reply cut off mid-object gives nil.
+    public static func describeJSON(_ reply: String) -> JSONValue? {
+        var text = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("```"), text.hasSuffix("```"), text.count >= 6 {
+            text.removeLast(3)
+            guard let firstLine = text.firstIndex(of: "\n") else { return nil }
+            text = String(text[text.index(after: firstLine)...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard let first = text.first, first == "{" || first == "[",
+              let value = try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)) else { return nil }
+        switch value {
+        case .object, .array: return value
+        default: return nil
+        }
     }
 
     /// The vocabulary definition for a parameter name (honouring the table's `vocabulary_defs`), with every

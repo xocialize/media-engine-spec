@@ -1,0 +1,76 @@
+{
+  "id": "job_01JG01",
+  "operation": "image.describe",
+  "state": "holding",
+  "outcome": "succeeded",
+  "plan": {
+    "model": {
+      "id": "mage-vl",
+      "title": "Mage-VL",
+      "license": {
+        "spdx": "Apache-2.0",
+        "commercial_use": true,
+        "terms_url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    "effective": {
+      "language": "en"
+    }
+  },
+  "warnings": [],
+  "result": {
+    "outputs": [
+      {
+        "index": 0,
+        "name": "description",
+        "kind": "data",
+        "media_type": "application/json",
+        "bytes": 236,
+        "sha256": "bcfdcf96b33863c765ebb32712fd439960e312a4c488e0af2515c98c9e923444",
+        "href": "/mes/v0/jobs/job_01JG01/outputs/0",
+        "value": {
+          "answer": "```json\n{\"sleeve\": \"short puff\", \"skirt\": \"full circle\", \"length\": \"knee\", \"neckline\": \"round\"}\n```",
+          "json": {
+            "sleeve": "short puff",
+            "skirt": "full circle",
+            "length": "knee",
+            "neckline": "round"
+          },
+          "language": "en"
+        }
+      }
+    ],
+    "effective": {
+      "language": "en"
+    },
+    "provenance": {
+      "engine": {
+        "id": "eng_6f1c2a",
+        "name": "Studio Image Engine",
+        "implementation": "pixel-agency-image-engine",
+        "version": "0.1.0"
+      },
+      "operation": "image.describe",
+      "profile_version": "0.1",
+      "model": {
+        "id": "mage-vl",
+        "title": "Mage-VL",
+        "license": {
+          "spdx": "Apache-2.0",
+          "commercial_use": true,
+          "terms_url": "https://www.apache.org/licenses/LICENSE-2.0"
+        }
+      },
+      "timings": {
+        "received_at": "2026-12-07T17:00:00Z",
+        "run_ms": 6200
+      }
+    }
+  },
+  "retention": {
+    "outputs_expire_at": "2026-12-07T18:00:07Z",
+    "record_expires_at": "2026-12-08T17:00:07Z"
+  },
+  "created_at": "2026-12-07T17:00:00Z",
+  "updated_at": "2026-12-07T17:00:07Z"
+}

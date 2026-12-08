@@ -513,6 +513,60 @@ enum ImageTests {
             }
             return ran.isEmpty ? Note("Every offer uses the prompt: no prompted job was run.") : Note("ran: " + ran.joined(separator: ", ") + ".")
         },
+        ConformanceTest("IMAGE-023", "describe with a question returns the answer as text, and json exactly when the reply is a JSON object or array; without one, the caption; an empty question is 400 and a question to an offer without supports.question is 422",
+                        spec: "Image §3.5, §2.1", applies: { p in
+                            p.descriptor(ImageProfile.describe)?.inputs.contains { $0.name == ImageProfile.Input.question } == true ? nil
+                                : "image.describe isn't offered with a question"
+                        }) { p in
+            let d = p.descriptor(ImageProfile.describe)!
+            let answering = d.models.filter { $0.supports(ImageProfile.SupportsKey.question)?.boolValue == true }
+            try check(!answering.isEmpty, "image.describe lists a question input, and no offer states supports.question: true")
+            let question = "What is in this picture? Reply with JSON only, no other text: {\"subject\": \"what it shows\", \"colour\": \"its main colour\"}"
+            var ran: [String] = []
+            for m in answering {
+                var request = withImage(p, d, Fixtures.ball())
+                request.inputs?[ImageProfile.Input.question] = .text(question)
+                request.model = m.id
+                if !m.qualityTiers.contains(.standard), let tier = m.qualityTiers.first, d.params["properties"]?["quality"] != nil {
+                    request.params = (request.params ?? [:]).merging(["quality": .string(tier.rawValue)]) { $1 }
+                }
+                let job = try await p.succeed(request)
+                let value = try await described(p, job)
+                guard case .string(let answer)? = value["answer"] else { throw Failure("\(m.id): a question got no answer: \(value)") }
+                try check(!answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "\(m.id): the answer is empty")
+                for key in ["caption", "alt_text", "tags"] {
+                    try check(value[key] == nil, "\(m.id): an answer carries \(key); the caption's fields are absent beside a question")
+                }
+                let parsed = ImageProfile.describeJSON(answer)
+                try check(value["json"] == parsed, parsed == nil
+                          ? "\(m.id): json is present, and the answer isn't a JSON object or array: \(answer.prefix(120))"
+                          : "\(m.id): the answer is JSON, and json is \(value["json"].map { "\($0)" } ?? "missing") rather than it")
+                await p.confirm(job)
+                ran.append(m.id + (parsed == nil ? " (text)" : " (json)"))
+            }
+            // Without a question nothing changes: the caption.
+            if let request = p.minimalRequest(d) {
+                let job = try await p.succeed(request)
+                let value = try await described(p, job)
+                try check(value["caption"] != nil && value["answer"] == nil, "without a question, describe didn't return the caption: \(value)")
+                await p.confirm(job)
+            }
+            var refused: [String] = []
+            var request = withImage(p, d, Fixtures.ball())
+            request.model = answering[0].id
+            request.inputs?[ImageProfile.Input.question] = .text("  ")
+            try expect(try await p.wire.json("POST", "jobs", request), 400, code: "invalid_request", "an empty question", schemas: p.schemas)
+            refused.append("an empty question (400)")
+            if let captioner = d.models.first(where: { $0.supports(ImageProfile.SupportsKey.question)?.boolValue != true }) {
+                request.model = captioner.id
+                request.inputs?[ImageProfile.Input.question] = .text(question)
+                let reply = try await p.wire.json("POST", "jobs", request)
+                if reply.status == 201, let job = try? reply.decode(Job.self) { _ = try? await p.wire.send("DELETE", "jobs/\(job.id)") }
+                try expect(reply, 422, code: "unsupported_parameter", "a question to \(captioner.id), which doesn't state supports.question", schemas: p.schemas)
+                refused.append("a question to \(captioner.id) (422)")
+            }
+            return Note("answered: " + ran.joined(separator: ", ") + "; refused: " + refused.joined(separator: ", ") + ".")
+        },
     ]
 
     /// An Image operation that takes a seed and that the suite can drive, with its minimal request (IMAGE-007).
@@ -543,6 +597,21 @@ enum ImageTests {
         try p.schemas.require(value, "profiles/image/vocabulary.schema.json#/$defs/boxes", "boxes")
         guard let boxes = LocatedBox.list(value) else { throw Failure("boxes isn't a list of boxes: \(value)") }
         return boxes
+    }
+
+    /// A describe job's `description`: one data output of that name, an object matching the vocabulary's `description`.
+    static func described(_ p: Probe, _ job: Job) async throws -> [String: JSONValue] {
+        guard let output = job.result?.outputs.first(where: { $0.name == ImageProfile.Output.description }) else {
+            throw Failure("no output named description (outputs: \(job.result?.outputs.map(\.name) ?? []))")
+        }
+        try check(output.kind == .data, "description is \(output.kind.rawValue), not data")
+        let value: JSONValue
+        if let inline = output.value { value = inline } else {
+            value = try MESJSON.decoder.decode(JSONValue.self, from: try await p.output(job, output.index).1)
+        }
+        try p.schemas.require(value, "profiles/image/vocabulary.schema.json#/$defs/description", "description")
+        guard case .object(let object) = value else { throw Failure("description isn't an object: \(value)") }
+        return object
     }
 
     /// The forms of subject an offer of matte takes (`supports.subject`, Image §3.3).

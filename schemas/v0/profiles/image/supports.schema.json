@@ -27,6 +27,10 @@
         "scores": {
           "description": "locate: whether each box carries a score (§3.4). Absent: true.",
           "type": "boolean"
+        },
+        "question": {
+          "description": "describe: whether the model answers a free question about the picture (§3.5). Absent: false.",
+          "type": "boolean"
         }
       },
       "additionalProperties": { "description": "an x-<vendor>.<name> key" }

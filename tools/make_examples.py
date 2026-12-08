@@ -163,6 +163,40 @@ examples = {
         "created_at": "2026-10-09T17:02:00Z",
         "updated_at": "2026-10-09T17:02:02Z",
     },
+    # Image §3.5 (RFC 0014): a question, answered as text, with the JSON it held.
+    "job-request-describe-question.json": {
+        "operation": "image.describe",
+        "inputs": {"image": {"upload": "upl_d3"},
+                   "question": "Read the dress in this picture. Reply with JSON only, no other text: "
+                               "{\"sleeve\": \"none, cap, short puff, short straight or long\", "
+                               "\"skirt\": \"straight, A-line, half circle or full circle\", "
+                               "\"length\": \"above knee, knee, below knee, midi or ankle\", "
+                               "\"neckline\": \"round, square, V or boat\"}"},
+        "model": "mage-vl",
+    },
+    "job-holding-describe-question.json": {
+        "id": "job_01JG01",
+        "operation": "image.describe",
+        "state": "holding",
+        "outcome": "succeeded",
+        "plan": {"model": {"id": "mage-vl", "title": "Mage-VL", "license": APACHE}, "effective": {"language": "en"}},
+        "warnings": [],
+        "result": {
+            "outputs": [{"index": 0, "name": "description", "kind": "data", "media_type": "application/json",
+                         "bytes": 236, "sha256": H("desc-question"), "href": "/mes/v0/jobs/job_01JG01/outputs/0",
+                         "value": {"answer": "```json\n{\"sleeve\": \"short puff\", \"skirt\": \"full circle\", "
+                                             "\"length\": \"knee\", \"neckline\": \"round\"}\n```",
+                                   "json": {"sleeve": "short puff", "skirt": "full circle", "length": "knee", "neckline": "round"},
+                                   "language": "en"}}],
+            "effective": {"language": "en"},
+            "provenance": {"engine": ENGINE, "operation": "image.describe", "profile_version": "0.1",
+                           "model": {"id": "mage-vl", "title": "Mage-VL", "license": APACHE},
+                           "timings": {"received_at": "2026-12-07T17:00:00Z", "run_ms": 6200}},
+        },
+        "retention": {"outputs_expire_at": "2026-12-07T18:00:07Z", "record_expires_at": "2026-12-08T17:00:07Z"},
+        "created_at": "2026-12-07T17:00:00Z",
+        "updated_at": "2026-12-07T17:00:07Z",
+    },
     "job-failed.json": {
         "id": "job_01J9ZP",
         "operation": "image.fill",

@@ -111,13 +111,17 @@ public enum ProfileRules {
 extension ImageProfileRules {
     /// Image's per-offer rules (§2.1): `supports.composite` gates a composite and `limits.max_layer_count` bounds a
     /// count (`decompose`); `supports.subject` gates a subject's form (`matte`, §3.3); `limits.max_count` bounds how
-    /// many boxes (`locate`, §3.4).
+    /// many boxes (`locate`, §3.4); `supports.question` gates a question (`describe`, §3.5).
     public static func requirements(_ request: JobRequest, descriptor: Descriptor) -> [OfferRequirement] {
         var out: [OfferRequirement] = []
         let params = request.params ?? [:]
         if descriptor.operation == ImageProfile.matte, let subject = ImageSubject(params[ImageProfile.Param.subject]) {
             out.append(.listed(ImageProfile.SupportsKey.subject, subject.form, absent: [], param: ImageProfile.Param.subject,
                                what: subject.form == "box" ? "a subject box" : "subject points"))
+        }
+        // §3.5 (RFC 0014): a question goes only to an offer that answers one; never to a captioner that would ignore it.
+        if descriptor.operation == ImageProfile.describe, request.inputs?[ImageProfile.Input.question] != nil {
+            out.append(.flag(ImageProfile.SupportsKey.question, param: ImageProfile.Input.question, what: "a question"))
         }
         if descriptor.operation == ImageProfile.locate, let count = params[ImageProfile.Param.count]?.numberValue {
             out.append(.limit("max_count", count, param: ImageProfile.Param.count, what: "\(Int(count)) boxes"))

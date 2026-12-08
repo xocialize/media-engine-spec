@@ -906,6 +906,31 @@ Minor releases (Base 0.1 gains optional fields; old engines and clients still va
     mutations; `mes-conformance` against the mock with `--origin`: 117 passed, 0 failed. Not run: a real engine or a
     real browser. Gaea adds the operator's setting (AB-A-0384).
 
+- **`v0.19.0`** (2026-12-07; Gaea's AB-A-0391, for vrmx-studio's AB-A-0390: Mage-VL reads a dress picture into a
+  sewing-pattern schema): **a question on `image.describe`, answered as text** ([RFC 0014](../rfcs/0014-describe-question.md)).
+  - **Image §3.5:** `describe` takes an optional text input, `question`, sent to the model as typed (never rewritten;
+    a `language` other than `en` may add one sentence asking for that language). With it, `description` is
+    `{answer, json?, language}`: the reply as text, and `json` when the whole reply, one surrounding code fence
+    stripped, is a JSON object or array. `caption`, `alt_text` and `tags` are then absent. An empty question is 400.
+    Without a question nothing changes.
+  - **Image §2.1:** `supports.question` on describe offers, boolean, absent `false`, a Gate: a question to an offer
+    without it is 422 `unsupported_parameter` (`param: "question"`), and an unnamed one goes to an offer that has it.
+    A descriptor lists `question` only when an offer takes it. No max-tokens parameter: a model's cap goes in its
+    offer's `notes`, and a reply cut at the cap succeeds without `json`.
+  - **Schemas:** `operations.json` (the input), `vocabulary.schema.json` (`description` is one of two closed shapes),
+    `supports.schema.json` (`question`).
+  - **MESCore:** `ImageProfile.Input.question`, `.Output.description`, `.SupportsKey.question`, `ImageProfile.describe`,
+    and `describeAnswer(_:language:)` and `describeJSON(_:)`, the shape and the JSON rule for any engine.
+    **MESEngineCore:** the gate and the empty-question refusal.
+  - **Mock:** the default describe offer answers (a fenced JSON block when asked for JSON); `mock-captioner` takes no
+    question. Examples: `job-request-describe-question.json`, `job-holding-describe-question.json`.
+  - **Conformance:** IMAGE-023 (skipped when describe has no `question` input). The suite's minimal describe request
+    leaves the question out, so other tests see the caption.
+  - 238 tests pass (231 before); the release build is green; the example validator still rejects 150 of 150
+    mutations, and validates 69 examples; `mes-conformance` against the mock with `--origin`: 118 passed, 0 failed.
+    Not run: a real VLM. pixel-agency-normalizer 0.7.0 answers questions on its image-analysis models; Gaea moves to
+    both (AB-A-0390).
+
 ## Next: Image after 0.1
 
 - **A model for `image.locate`:** Open Vision Banana 4B needs an MLX port (mlx-image); mlx-3d's twelve pictures with

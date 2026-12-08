@@ -95,7 +95,8 @@ public final class Probe: @unchecked Sendable {
 
     static let generatePart = "mesh.generate_part"
 
-    /// A minimal valid request for `d`: text for every text input (an Audio or Video operation's required ones only),
+    /// A minimal valid request for `d`: text for every text input (an Audio or Video operation's required ones only, and
+    /// never describe's question),
     /// the fixture image, mask, audio or video clip for required media inputs, the parameters its profile requires, and
     /// the acceptance of every licence its users must accept (Base §10.2 rule 4). Nil when it needs something the suite
     /// can't make (a required data input). A part (Mesh §3.3) gets the cut-out ball, which every offer takes, the body
@@ -108,6 +109,8 @@ public final class Probe: @unchecked Sendable {
         let image = part ? Fixtures.ball(transparent: true) : image
         for spec in d.inputs {
             switch spec.kind {
+            // describe's question turns the caption into an answer (Image §3.5): a minimal request asks for the caption.
+            case .text where d.operation == ImageProfile.describe && spec.name == ImageProfile.Input.question: continue
             case .text where spec.required || ![AudioProfile.id, VideoProfile.id].contains(d.profile):
                 inputs[spec.name] = .text("a lighthouse on a cliff at dusk")
             case .text: continue

@@ -93,6 +93,8 @@ MANIFEST = {
     "job-holding-matte-subject.json": "base/job.schema.json",
     "job-holding-extend-seam.json": "base/job.schema.json",
     "job-holding-fill-fallback.json": "base/job.schema.json",
+    "job-request-describe-question.json": "base/job-request.schema.json",
+    "job-holding-describe-question.json": "base/job.schema.json",
 }
 
 _cache = {}

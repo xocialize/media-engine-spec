@@ -164,6 +164,13 @@ public struct MockImageEngine: MediaEngine {
                                      supports: [ImageProfile.SupportsKey.scores: false, "seed": false],
                                      limits: .init(maxCount: 1)))
         }
+        if operation == ImageProfile.describe {
+            // §3.5 (RFC 0014): the default answers a question; the captioner only captions.
+            models[0].supports = [ImageProfile.SupportsKey.question: true]
+            models.append(ModelOffer(id: "mock-captioner", title: "Mock captioner", license: mockLicense, memoryClass: .small,
+                                     speedClass: .fast, qualityTiers: [.draft, .standard, .best],
+                                     notes: "Captions only; takes no question."))
+        }
         if operation == "image.generate" {
             models.append(ModelOffer(id: "mock-research", title: "Mock research model", license: researchLicense,
                                      memoryClass: .large, speedClass: .slow, qualityTiers: [.best], namedOnly: true,
@@ -504,6 +511,14 @@ public struct MockImageEngine: MediaEngine {
             let input = try loadImage("image")
             let orientation = input.width >= input.height ? (input.width == input.height ? "square" : "landscape") : "portrait"
             let language = context.param("language")?.stringValue ?? "en"
+            // §3.5: a question is answered as text. Asked for JSON, the mock replies in a fenced block, as models do.
+            if case .text(let question)? = context.input(ImageProfile.Input.question) {
+                let reply = question.localizedCaseInsensitiveContains("json")
+                    ? "```json\n{\"width\": \(input.width), \"height\": \(input.height), \"orientation\": \"\(orientation)\"}\n```"
+                    : "A \(input.width)×\(input.height) \(orientation) image (mock answer)."
+                outputs.append(.data(ImageProfile.describeAnswer(reply, language: language), name: ImageProfile.Output.description))
+                break
+            }
             outputs.append(.data(["caption": .string("A \(input.width)×\(input.height) \(orientation) image (mock description)."),
                                   "alt_text": .string("Mock description of a \(orientation) image"),
                                   "tags": ["mock", .string(orientation)], "language": .string(language)], name: "description"))

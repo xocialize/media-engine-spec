@@ -77,15 +77,30 @@
       }
     },
     "description": {
-      "type": "object",
-      "required": ["caption", "alt_text", "tags"],
-      "additionalProperties": false,
-      "properties": {
-        "caption": { "type": "string" },
-        "alt_text": { "type": "string" },
-        "tags": { "type": "array", "items": { "type": "string", "pattern": "^[^A-Z]*$" } },
-        "language": { "type": "string" }
-      }
+      "description": "Image §3.5: the caption shape without a question, the answer shape with one (RFC 0014).",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["caption", "alt_text", "tags"],
+          "additionalProperties": false,
+          "properties": {
+            "caption": { "type": "string" },
+            "alt_text": { "type": "string" },
+            "tags": { "type": "array", "items": { "type": "string", "pattern": "^[^A-Z]*$" } },
+            "language": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["answer"],
+          "additionalProperties": false,
+          "properties": {
+            "answer": { "type": "string", "description": "The model's reply, as text." },
+            "json": { "type": ["object", "array"], "description": "The reply parsed, when the whole reply (one surrounding code fence stripped) is a JSON object or array (§3.5)." },
+            "language": { "type": "string" }
+          }
+        }
+      ]
     },
     "score": {
       "type": "object",

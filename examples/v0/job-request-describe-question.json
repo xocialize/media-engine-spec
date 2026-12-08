@@ -1,0 +1,10 @@
+{
+  "operation": "image.describe",
+  "inputs": {
+    "image": {
+      "upload": "upl_d3"
+    },
+    "question": "Read the dress in this picture. Reply with JSON only, no other text: {\"sleeve\": \"none, cap, short puff, short straight or long\", \"skirt\": \"straight, A-line, half circle or full circle\", \"length\": \"above knee, knee, below knee, midi or ankle\", \"neckline\": \"round, square, V or boat\"}"
+  },
+  "model": "mage-vl"
+}

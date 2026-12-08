@@ -103,6 +103,7 @@ Model offers state what they support with `supports` and their own `limits` (Bas
 | `composite` | `decompose` | boolean | `true` (the descriptor's outputs decide, as before) | Gate: an `outputs` that contains `composite` (§3.2) |
 | `subject` | `matte` | array of `box` · `points` | none: the offer takes no subject | Gate: a `subject` of that form (§3.3) |
 | `scores` | `locate` | boolean | `true` | Fact: every box carries a `score`. `false`: none does (§3.4) |
+| `question` | `describe` | boolean | `false` | Gate: a `question` input. `true`: the model answers a free question about the picture (§3.5) |
 
 Limit fields, on a descriptor or an offer: Base's `max_width`, `max_height`, `max_megapixels` and `max_count`, and
 `max_layer_count` (`decompose`: the most layers the model returns). A `layer_count` above a named model's
@@ -146,7 +147,7 @@ The required inputs, outputs and parameters of each operation are listed in
 | `image.colorize` | `image` | `quality`, `seed` | `image` | Same size |
 | `image.matte` | `image` | `outputs` (§2), `subject` | `mask` (mask); `extract` (image, RGBA cut-out) | The mask follows §1.6; `extract` is the input with alpha set from the mask. With a `subject`, both cover that subject alone (§3.3) |
 | `image.segment` | `image`; `prompt` (text, optional); `points` (data, optional) | `count` (masks to return) | `masks` (mask, 1–n) | At least one of `prompt` or `points`. Points are `[{x, y, label: include\|exclude}]`, normalized 0–1. |
-| `image.describe` | `image` | `language` (BCP 47, default `en`) | `description` (data: `{caption, alt_text, tags[]}`) | Tags are lowercase |
+| `image.describe` | `image`; `question` (text, optional) | `language` (BCP 47, default `en`) | `description` (data: `{caption, alt_text, tags[]}`, or with a question `{answer, json?}`) | Tags are lowercase; a question is answered as text (§3.5) |
 | `image.score` | `image` | — | `score` (data: `{score, scale}`) | `score` is normalized 0–1, higher is better; `scale` names the method |
 | `image.enhance_prompt` | `prompt` (text, required); `images` (image, 0–n) | `target_operation`, `target_model`, `seed` | `enhanced` (data: `{prompt, applied, size?}`) | Returns the text the target would run, without running it (§3.1) |
 | `image.decompose` | `image`; `prompt` (text, optional: the layer plan) | `layer_count`, `outputs`, `quality`, `seed`, `output`, `prompt_enhance` | `layers` (image, 1–n, front-most first); `composite` (image, optional) | A stack of layers that composites back to the input (§3.2) |
@@ -265,6 +266,33 @@ masks; neither returns a place a client can pass on.
 - **Using a box.** A box goes as it is into `image.matte`'s `subject.box` (§3.3) or Mesh's `subject_box`. A client
   SHOULD show it to its user before relying on it.
 
+### 3.5 Asking about a picture
+
+`image.describe` captions a picture, or answers a question about it
+([RFC 0014](../../rfcs/0014-describe-question.md)).
+- **Without a question**, `description` is `{caption, alt_text, tags, language}`: a sentence on the subject, setting
+  and style, a short text for a screen reader, and lowercase keywords. The engine chooses how to ask its model.
+- **`question`** is optional text: what the client wants to know, in its own words. It may ask for a format, JSON
+  included: `Reply with JSON only: {"sleeve": "none, cap, short or long", …}`.
+  - The question goes to the model as typed. An engine MUST NOT rewrite it (§1.9 doesn't apply). With a `language`
+    other than `en` it MAY add one sentence asking for the answer in that language.
+  - An empty question (whitespace only) is 400 `invalid_request` with `param: "question"`.
+- **The answer.** With a question, `description` is `{answer, json?, language}`:
+  - `answer` is the model's reply as text, as it came;
+  - `json` is the reply parsed, present only when it is a JSON object or array by the rule below;
+  - `language` is the `language` that applied;
+  - `caption`, `alt_text` and `tags` are absent, and the engine adds nothing of its own.
+- **The JSON rule.** Trim the reply's surrounding whitespace. When it then starts and ends with three backticks, take
+  off its first line (the opening fence and any info string such as `json`) and the closing fence, and trim again. When
+  what remains parses whole as a JSON object or array, that is `json`. Words before or after it, a scalar, or a reply cut
+  off by the model's length cap give no `json`. The job succeeds either way, and `answer` has the reply.
+- **Which offers.** An offer that answers questions states `supports.question: true` (§2.1). A question to an offer
+  that doesn't is 422 `unsupported_parameter` with `param: "question"`, and with no model named the engine chooses one
+  that does (Base §6.4). An engine MUST NOT run a question on a model that ignores it. A descriptor whose offers take
+  none omits the input.
+- **Length.** An offer's model may cap its reply. It says so in its `notes`, and a reply cut off at the cap still
+  succeeds, without `json`.
+
 **Variants and versions.** `upscale`, `restore`, `matte` and `decompose` keep an image's content, so clients such as
 Pixel Agency Desktop store their results as variants (a decomposition as a layered version of its image). `generate`,
 `edit`, `fill`, `extend` and `relight` change content, so their results are new images. The profile doesn't impose
@@ -326,6 +354,7 @@ An engine conforms to Image 0.1 for the operations it offers when:
 | IMAGE-020 | `matte` with a `subject`: for each offer and form it lists, a box around (or points on) one of two balls gives a `mask` and an `extract` that cover that ball and are empty over the other; `effective.subject` is the subject sent |
 | IMAGE-021 | `matte`'s `subject`: both forms, neither, a box outside the image or without area, a point outside the image, no points and points without an `include` are 400 `invalid_request`; a form to an offer that doesn't list it is 422 `unsupported_parameter` |
 | IMAGE-022 | `fill` and `extend` with a `prompt` input: every offer states `supports.prompt`; for one offer of each that states `false`, a prompted job named to it succeeds and warns `prompt_ignored` |
+| IMAGE-023 | `describe` with a `question` input: some offer states `supports.question: true`; each such offer, named, answers a question with a non-empty `answer`, no `caption`, `alt_text` or `tags`, and `json` exactly when the JSON rule finds an object or array in the answer (§3.5); without a question the caption comes back; an empty question is 400 `invalid_request`, and a question to an offer without `supports.question` is 422 `unsupported_parameter` |
 
 The suite's pictures (it makes them; none ship): a red ball on white, 256 × 256, whose box is
 `{0.15, 0.15, 0.7, 0.7}`; two balls on white, 256 × 128, a red one on the left and a blue one on the right, each 80
