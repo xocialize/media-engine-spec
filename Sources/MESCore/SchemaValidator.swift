@@ -2,7 +2,7 @@ import Foundation
 
 /// A JSON Schema (draft 2020-12) validator for the subset MES uses, matching tools/validate.py:
 /// type enum const properties required additionalProperties propertyNames minProperties items minItems maxItems
-/// minimum maximum exclusiveMinimum minLength maxLength pattern oneOf anyOf allOf if then $ref.
+/// minimum maximum exclusiveMinimum exclusiveMaximum minLength maxLength pattern oneOf anyOf allOf if then $ref.
 /// Annotations ($schema title description default $defs, x-*) are ignored; any other keyword is reported, so a
 /// typo can't silently weaken a schema.
 ///
@@ -17,7 +17,7 @@ public struct SchemaValidator: Sendable {
     }
 
     static let assertions: Set<String> = ["type", "enum", "const", "properties", "required", "additionalProperties",
-        "propertyNames", "minProperties", "items", "minItems", "maxItems", "minimum", "maximum", "exclusiveMinimum",
+        "propertyNames", "minProperties", "items", "minItems", "maxItems", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
         "minLength", "maxLength", "pattern", "oneOf", "anyOf", "allOf", "if", "then", "$ref"]
     static let annotations: Set<String> = ["$schema", "title", "description", "default", "$defs", "$comment"]
 
@@ -67,6 +67,7 @@ public struct SchemaValidator: Sendable {
             if let m = s["minimum"]?.numberValue, n < m { issues.append(Issue(path: path, message: "below \(m)")) }
             if let m = s["maximum"]?.numberValue, n > m { issues.append(Issue(path: path, message: "above \(m)")) }
             if let m = s["exclusiveMinimum"]?.numberValue, n <= m { issues.append(Issue(path: path, message: "not above \(m)")) }
+            if let m = s["exclusiveMaximum"]?.numberValue, n >= m { issues.append(Issue(path: path, message: "not below \(m)")) }
         }
         if case .object(let o) = value {
             let props = s["properties"]?.objectValue ?? [:]

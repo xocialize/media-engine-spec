@@ -75,6 +75,15 @@ public enum MeshProfile {
         /// `mesh.generate_part` (§4.1, RFC 0009): the parts an offer makes (required, the first the default), what it does
         /// with a `subject_box` (`SubjectBoxSupport`), and whether it makes spring bones.
         public static let parts = "parts", subjectBox = "subject_box", physics = "physics"
+        /// `mesh.generate` (§3.1, §4.1, RFC 0015): a Fact, the offer reads the picture through a pinhole camera and
+        /// reports it as `effective.camera` (`MeshCamera`).
+        public static let camera = "camera"
+    }
+
+    /// Keys of a result's `effective` the profile defines beyond the vocabulary names.
+    public enum Effective {
+        /// `mesh.generate` (§3.1, RFC 0015): the camera through which the model read the picture, `MeshCamera.json`.
+        public static let camera = "camera"
     }
 
     /// Limit fields the profile defines (§4.2).
@@ -188,6 +197,110 @@ public struct SubjectBox: Sendable, Equatable {
         let x1 = max(x0 + 1, min(w, Int(((x + width) * Double(w)).rounded(.up))))
         let y1 = max(y0 + 1, min(h, Int(((y + height) * Double(h)).rounded(.up))))
         return (x0, y0, x1, y1)
+    }
+}
+
+/// `effective.camera` (Mesh §3.1, RFC 0015): the pinhole camera through which a `mesh.generate` model read the picture.
+public struct MeshCamera: Sendable, Equatable {
+    /// The horizontal field of view in degrees, 0 < `fovX` < 180, spanning the crop's width.
+    public var fovX: Double
+    /// The camera-to-world matrix, 16 numbers, row-major (the translation at 3, 7, 11; the last row 0, 0, 0, 1), in the
+    /// returned file's scene frame after every node transform and the §1.4 placement. glTF's camera convention: it looks
+    /// down its −Z with +Y up and +X to the picture's right. Rigid: the upper 3×3 is a rotation.
+    public var toMesh: [Double]
+    /// `[x, y, w, h]`: the region of the input picture the image plane spans, in pixels of the upright input as sent, from
+    /// its top-left corner. `w` and `h` > 0; it may reach past the picture's edges.
+    public var crop: [Double]
+
+    public init(fovX: Double, toMesh: [Double], crop: [Double]) {
+        self.fovX = fovX; self.toMesh = toMesh; self.crop = crop
+    }
+
+    /// A camera at `position`, rotated by `rotation` (row-major 3×3, camera axes to world), as `toMesh` holds it.
+    public init(fovX: Double, rotation: [Double] = [1, 0, 0, 0, 1, 0, 0, 0, 1], position: [Double], crop: [Double]) {
+        precondition(rotation.count == 9 && position.count == 3)
+        self.init(fovX: fovX, toMesh: [rotation[0], rotation[1], rotation[2], position[0],
+                                       rotation[3], rotation[4], rotation[5], position[1],
+                                       rotation[6], rotation[7], rotation[8], position[2],
+                                       0, 0, 0, 1], crop: crop)
+    }
+
+    /// From a result's `effective.camera`. Nil when it isn't `{fov_x_deg, to_mesh, crop}` with a number for the field of
+    /// view, 16 for the matrix and 4 for the crop, all finite, and nothing else. `problems` says whether it is valid.
+    public init?(_ value: JSONValue?) {
+        guard let o = value?.objectValue, Set(o.keys) == ["fov_x_deg", "to_mesh", "crop"],
+              let fov = o["fov_x_deg"]?.numberValue,
+              let m = o["to_mesh"]?.arrayValue?.compactMap(\.numberValue), m.count == 16, o["to_mesh"]?.arrayValue?.count == 16,
+              let c = o["crop"]?.arrayValue?.compactMap(\.numberValue), c.count == 4, o["crop"]?.arrayValue?.count == 4,
+              ([fov] + m + c).allSatisfy(\.isFinite) else { return nil }
+        self.init(fovX: fov, toMesh: m, crop: c)
+    }
+
+    public var json: JSONValue {
+        ["fov_x_deg": .number(fovX), "to_mesh": .array(toMesh.map { .number($0) }), "crop": .array(crop.map { .number($0) })]
+    }
+
+    /// The camera's place in the scene: `toMesh`'s translation.
+    public var position: [Double] { toMesh.count == 16 ? [toMesh[3], toMesh[7], toMesh[11]] : [] }
+    /// The camera's rotation, row-major 3×3 (its axes, as columns, in the scene).
+    public var rotation: [Double] {
+        toMesh.count == 16 ? [toMesh[0], toMesh[1], toMesh[2], toMesh[4], toMesh[5], toMesh[6], toMesh[8], toMesh[9], toMesh[10]] : []
+    }
+
+    /// What is wrong with it, or nothing: the field of view in (0, 180), the crop's `w` and `h` > 0, and the matrix rigid
+    /// (last row 0, 0, 0, 1, the 3×3 orthonormal with determinant +1), each within `tolerance`.
+    public func problems(tolerance: Double = 1e-3) -> [String] {
+        var out: [String] = []
+        if !(fovX > 0 && fovX < 180) { out.append("fov_x_deg is \(fovX), not between 0 and 180") }
+        if crop.count != 4 { out.append("crop has \(crop.count) numbers, not 4") } else if !(crop[2] > 0 && crop[3] > 0) {
+            out.append("crop's width and height are \(crop[2]) and \(crop[3]); both must be above 0")
+        }
+        guard toMesh.count == 16 else { return out + ["to_mesh has \(toMesh.count) numbers, not 16"] }
+        let last = Array(toMesh[12...])
+        if zip(last, [0.0, 0, 0, 1]).contains(where: { abs($0 - $1) > tolerance }) {
+            out.append("to_mesh's last row is \(last), not 0, 0, 0, 1 (row-major, the translation at 3, 7, 11)")
+        }
+        let r = rotation
+        func column(_ j: Int) -> [Double] { [r[j], r[3 + j], r[6 + j]] }
+        func dot(_ a: [Double], _ b: [Double]) -> Double { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
+        var orthonormal = true
+        for i in 0..<3 { for j in i..<3 where abs(dot(column(i), column(j)) - (i == j ? 1 : 0)) > tolerance { orthonormal = false } }
+        if !orthonormal { out.append("to_mesh's 3×3 isn't orthonormal: the camera's pose is a rotation and a translation, never scaled") }
+        let det = r[0] * (r[4] * r[8] - r[5] * r[7]) - r[1] * (r[3] * r[8] - r[5] * r[6]) + r[2] * (r[3] * r[7] - r[4] * r[6])
+        if abs(det - 1) > tolerance * 3 { out.append("to_mesh's 3×3 has determinant \(det), not +1") }
+        return out
+    }
+
+    /// The camera after the §1.4 placement `p · scale + offset` (`MeshProfile.placement`): its position becomes
+    /// `scale · c + offset` and its rotation is unchanged. An engine that places a model's result composes the model's
+    /// camera with this.
+    public func placed(scale: Double, offset: [Double]) -> MeshCamera {
+        precondition(offset.count == 3 && toMesh.count == 16)
+        var m = toMesh
+        for (k, i) in [3, 7, 11].enumerated() { m[i] = toMesh[i] * scale + offset[k] }
+        return MeshCamera(fovX: fovX, toMesh: m, crop: crop)
+    }
+
+    /// The pinhole in the input's pixels: `fx = fy = (w/2) / tan(fov_x_deg/2)`, `cx = x + w/2`, `cy = y + h/2`.
+    public var intrinsics: (fx: Double, fy: Double, cx: Double, cy: Double) {
+        let f = crop[2] / 2 / tan(fovX * .pi / 360)
+        return (f, f, crop[0] + crop[2] / 2, crop[1] + crop[3] / 2)
+    }
+
+    /// A scene point in the camera's frame: `inverse(toMesh) · p` (rigid, so `Rᵀ · (p − c)`). In front when `z < 0`.
+    public func cameraFrame(_ p: [Double]) -> [Double] {
+        let r = rotation, c = position
+        let d = (0..<3).map { p[$0] - c[$0] }
+        return (0..<3).map { j in r[j] * d[0] + r[3 + j] * d[1] + r[6 + j] * d[2] }
+    }
+
+    /// Where a scene point lands in the input picture, in its pixels from the top-left corner, or nil when it is not in
+    /// front of the camera.
+    public func project(_ p: [Double]) -> (u: Double, v: Double)? {
+        let q = cameraFrame(p)
+        guard q[2] < 0 else { return nil }
+        let k = intrinsics
+        return (k.cx + k.fx * q[0] / -q[2], k.cy - k.fy * q[1] / -q[2])
     }
 }
 

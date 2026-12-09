@@ -64,7 +64,7 @@ public struct MockMeshEngine: MediaEngine {
                 offer("mock-trellis", "Mock TRELLIS", license: attributedLicense, tiers: [.draft, .standard, .best], isDefault: true,
                       notes: "One object per picture; a cut-out PNG is used as it is.",
                       supports: ["background_removal": true, "resolutions": [512, 1024, 1536], "textures": ["atlas", "vertex_colors"],
-                                 "texture_sizes": [256, 512, 1024, 2048], "maps": ["base_color"]],
+                                 "texture_sizes": [256, 512, 1024, 2048], "maps": ["base_color"], "camera": true],
                       limits: .init(profile: [L.minFaces: 100, L.maxFaces: 20480, L.maxTextureSize: 2048])),
                 offer("mock-mesh-open", "Mock open mesh", license: .apache2, tiers: [.draft],
                       notes: "Vertex colours only, at most 1,280 faces.",
@@ -255,6 +255,9 @@ public struct MockMeshEngine: MediaEngine {
             let raw = MeshBounds(min: (0..<3).map { k in positions.map { $0[k] }.min()! }, max: (0..<3).map { k in positions.map { $0[k] }.max()! })
             let (scale, offset) = MeshProfile.placement(raw, grounded: placement == "grounded", size: size)
             positions = positions.map { p in (0..<3).map { p[$0] * scale + offset[$0] } }
+            // The picture's camera (§3.1, RFC 0015): in front of the object (which faces +Z), looking down −Z, framing it
+            // in a 40° view of a square crop padded around the cut-out; then placed with the mesh.
+            let camera = MockMeshEngine.camera(raw, image: image, cutOut: cutOut).placed(scale: scale, offset: offset)
 
             // Colour from the picture (white behind transparent pixels).
             let colors: [[Float]] = sphere.vertices.map { v in
@@ -293,6 +296,7 @@ public struct MockMeshEngine: MediaEngine {
                 P.placement: .string(placement), P.size: .number(size), "model_params": ["mock": true, "level": .number(Double(level))],
             ]
             if let textureSize { effective[P.textureSize] = .number(Double(textureSize)) }
+            if model.supports(K.camera)?.boolValue == true { effective[MeshProfile.Effective.camera] = camera.json }
             if let resolutions = model.supports(K.resolutions)?.arrayValue?.compactMap(\.intValue), !resolutions.isEmpty {
                 let byTier = [QualityTier.draft: 512, .standard: 1024, .best: 1536][context.quality] ?? resolutions[0]
                 effective[P.resolution] = .number(Double(params[P.resolution]?.intValue ?? (resolutions.contains(byTier) ? byTier : resolutions[0])))
@@ -434,6 +438,25 @@ public struct MockMeshEngine: MediaEngine {
     // MARK: - Helpers
 
     /// The licence and disclosure in the file (Mesh §1.11, §1.12; Base §10.2 rule 2).
+    /// The mock's camera in the model's frame, before placement: 40° across a square crop 1.6 times the size of the
+    /// picture's opaque pixels (the whole picture when it has no transparency), so the suite's ball reaches past the edges;
+    /// in front of the object at a distance that frames its longest extent.
+    static func camera(_ raw: MeshBounds, image: Raster, cutOut: Bool) -> MeshCamera {
+        var x0 = 0, y0 = 0, x1 = image.width, y1 = image.height
+        if cutOut {
+            x0 = image.width; y0 = image.height; x1 = 0; y1 = 0
+            for y in 0..<image.height { for x in 0..<image.width where image[x, y].3 > 0 {
+                x0 = min(x0, x); y0 = min(y0, y); x1 = max(x1, x + 1); y1 = max(y1, y + 1)
+            } }
+            if x1 <= x0 || y1 <= y0 { x0 = 0; y0 = 0; x1 = image.width; y1 = image.height }
+        }
+        let side = Double(max(x1 - x0, y1 - y0)) * 1.6
+        let crop = [Double(x0 + x1) / 2 - side / 2, Double(y0 + y1) / 2 - side / 2, side, side]
+        let fov = 40.0, c = raw.center, longest = raw.extents.max() ?? 1
+        let distance = longest / 2 / tan(fov * .pi / 360) * 1.4
+        return MeshCamera(fovX: fov, position: [c[0], c[1], raw.max[2] + distance], crop: crop)
+    }
+
     static func stamp(_ glb: inout GLB, license: License, title: String, generated: Bool) {
         var extras = glb.mesExtras
         if generated {

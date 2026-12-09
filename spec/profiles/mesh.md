@@ -4,9 +4,9 @@
 |---|---|
 | **Profile** | `mesh` |
 | **Version** | 0.1 (draft) |
-| **Requires** | [Base](../base.md) 0.1, with what each offer supports (§6.4), users' acceptance ([RFC 0005](../../rfcs/0005-video-in-base.md)), the `mesh` kind, mesh facts and licence attribution ([RFC 0007](../../rfcs/0007-mesh.md)), and the `box` widget ([RFC 0009](../../rfcs/0009-mesh-generate-part.md)) |
+| **Requires** | [Base](../base.md) 0.1, with what each offer supports (§6.4), users' acceptance ([RFC 0005](../../rfcs/0005-video-in-base.md)), the `mesh` kind, mesh facts and licence attribution ([RFC 0007](../../rfcs/0007-mesh.md)), the `box` widget ([RFC 0009](../../rfcs/0009-mesh-generate-part.md)), and the picture's camera ([RFC 0015](../../rfcs/0015-mesh-camera.md)) |
 | **Schemas** | [`schemas/v0/profiles/mesh/`](../../schemas/v0/profiles/mesh/) |
-| **Sources** | RFCs [0007](../../rfcs/0007-mesh.md), [0009](../../rfcs/0009-mesh-generate-part.md); Gaea AB-A-0261, AB-A-0280; TRELLIS.2 (`mlx-trellis2-swift`), SkinTokens (`mlx-skintokens-swift`), HairDeck (`mlx-hairdeck-swift`) |
+| **Sources** | RFCs [0007](../../rfcs/0007-mesh.md), [0009](../../rfcs/0009-mesh-generate-part.md), [0015](../../rfcs/0015-mesh-camera.md); Gaea AB-A-0261, AB-A-0280, AB-A-0396; TRELLIS.2 (`mlx-trellis2-swift`), SkinTokens (`mlx-skintokens-swift`), HairDeck (`mlx-hairdeck-swift`) |
 
 The Mesh profile defines three operations on 3D assets: generating a textured mesh from an image, rigging a mesh
 with a skeleton and skin weights, and generating a rigged part (hair first) that fits a body. It defines how meshes
@@ -140,6 +140,26 @@ against it.
 - **Surface.** `texture` and `texture_size` as asked (§1.5), each reported in `effective`.
 - **Placement** and **size** per §1.4, reported as `effective.placement` and `effective.size_m`.
 - **Flat results** per §1.8.
+- **The picture's camera** ([RFC 0015](../../rfcs/0015-mesh-camera.md)). An offer that states `supports.camera: true`
+  reads the picture through a pinhole camera, and every successful job on it reports that camera as
+  `effective.camera`: `{fov_x_deg, to_mesh, crop}`. An offer that doesn't state the key reports none.
+  - **`to_mesh`** is the camera-to-world matrix, 16 numbers, **row-major** (the translation at indices 3, 7 and 11,
+    the last row `0, 0, 0, 1`; glTF's node `matrix` is column-major, so a client writing it into a node transposes
+    it). "World" is the returned file's scene frame: where the file's default scene puts its meshes after every node
+    transform, so after the engine's axis fix and the §1.4 placement, whether the engine moved the vertices or added
+    a root node. glTF's camera convention applies: the camera looks down its −Z with +Y up and +X to the picture's
+    right. The matrix is rigid: its upper 3×3 is a rotation (orthonormal, determinant +1). Placement is a uniform
+    scale `s` and a translation `t`, so a camera at `c` in the model's frame is at `s·c + t`, its rotation unchanged,
+    and the scale is never folded in.
+  - **`crop`** is `[x, y, w, h]`, the region of the input picture the image plane spans, in pixels of the upright
+    input as sent (Image §1.1), from its top-left corner. The numbers needn't be whole; `w` and `h` are > 0; the
+    region may reach past the picture's edges where the model padded it. It is the picture as sent that counts, never
+    a cut-out or a resized copy.
+  - **`fov_x_deg`** is the horizontal field of view in degrees, 0 < `fov_x_deg` < 180, spanning the crop's width.
+  - **The pinhole.** Square pixels, the principal point at the crop's centre, the picture's top the camera's +Y:
+    `fx = fy = (w/2) / tan(fov_x_deg/2)`, `cx = x + w/2`, `cy = y + h/2`. A point `p` of the scene is at
+    `q = inverse(to_mesh) · p` in the camera's frame, in front of it when `q.z < 0`, and lands at
+    `u = cx + fx · q.x / −q.z`, `v = cy − fy · q.y / −q.z` in the picture.
 
 ### 3.2 Rigging a mesh
 
@@ -236,6 +256,7 @@ operation.
 | `textures` | `generate`, `generate_part` | `[atlas · vertex_colors · none]` | `[atlas]` | Gate: `texture` |
 | `texture_sizes` | `generate` | `[integer]` | none | Gate: `texture_size` |
 | `maps` | `generate` | `[base_color · metallic_roughness · normal · emissive]` | `[base_color]` | Fact: the material maps the offer writes |
+| `camera` | `generate` | boolean | `false` | Fact: the offer reads the picture through a pinhole camera and reports it as `effective.camera` (§3.1) |
 | `skeletons` | `rig` | `[string]` | `[]` | Gate: `skeleton` |
 | `auto_skeleton` | `rig` | boolean | `true` | Gate: a request without `skeleton` |
 | `max_influences` | `rig` | integer, 1 – 8 | `4` | Fact: non-zero weights per vertex at most |
@@ -310,6 +331,7 @@ An engine conforms to Mesh 0.1 for the operations it offers when:
 | MESH-016 | `generate_part` textures: `texture: none` gives no texture, no `COLOR_0` and no `texture_size`; a `texture` the named offer doesn't list is 422; `effective` reports `part`, `physics`, `texture` and `background` |
 | MESH-017 | `subject_box`: a box outside the image or with no area is 400; a box to an offer without `supports.subject_box` is 422; no box to a named offer that requires one is 422; `effective.subject_box` echoes the box |
 | MESH-018 | `generate_part` inputs: a request without `body` is 400; bytes that aren't a GLB are `input_invalid`; a `part` the named offer doesn't list is 422; an opaque picture runs where the offer has `background_removal` and is refused where it doesn't |
+| MESH-019 | `generate` camera: every offer that states `supports.camera` (named-only offers included, named) reports `effective.camera` by `$defs/camera` with a rigid `to_mesh`, and the centre of the mesh's bounds is in front of it; where the offer is deterministic and takes `placement` and `size_m`, `grounded` at 2 m with the same seed keeps the rotation and the camera's place relative to the bounds, scaled; an offer without the key reports no camera |
 
 Base's tests of what each offer supports (BASE-014 to BASE-018) and of users' acceptance (BASE-019) run on the Mesh
 operations an engine offers.

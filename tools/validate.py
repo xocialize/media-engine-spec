@@ -6,7 +6,7 @@
 It implements the subset of JSON Schema draft 2020-12 these schemas use. Keywords outside that subset are an error,
 so a typo in a schema can't silently weaken it:
   type enum const properties required additionalProperties propertyNames minProperties items minItems maxItems
-  minimum maximum exclusiveMinimum minLength maxLength pattern oneOf anyOf allOf if then $ref
+  minimum maximum exclusiveMinimum exclusiveMaximum minLength maxLength pattern oneOf anyOf allOf if then $ref
 Annotations ($schema title description default $defs x-*) are ignored. The Swift conformance suite (R0d) replaces
 this for runtime checks; this keeps the documents honest meanwhile.
 """
@@ -20,7 +20,7 @@ SCHEMAS = ROOT / "schemas" / "v0"
 EXAMPLES = ROOT / "examples" / "v0"
 
 ASSERTIONS = {"type", "enum", "const", "properties", "required", "additionalProperties", "propertyNames",
-              "minProperties", "items", "minItems", "maxItems", "minimum", "maximum", "exclusiveMinimum",
+              "minProperties", "items", "minItems", "maxItems", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
               "minLength", "maxLength", "pattern", "oneOf", "anyOf", "allOf", "if", "then", "$ref"}
 ANNOTATIONS = {"$schema", "title", "description", "default", "$defs", "$comment"}
 
@@ -95,6 +95,7 @@ MANIFEST = {
     "job-holding-fill-fallback.json": "base/job.schema.json",
     "job-request-describe-question.json": "base/job-request.schema.json",
     "job-holding-describe-question.json": "base/job.schema.json",
+    "job-holding-mesh-generate-camera.json": "base/job.schema.json",
 }
 
 _cache = {}
@@ -172,6 +173,8 @@ def validate(value, schema, file, path="$"):
             errs.append(f"{path}: above {schema['maximum']}")
         if "exclusiveMinimum" in schema and value <= schema["exclusiveMinimum"]:
             errs.append(f"{path}: not above {schema['exclusiveMinimum']}")
+        if "exclusiveMaximum" in schema and value >= schema["exclusiveMaximum"]:
+            errs.append(f"{path}: not below {schema['exclusiveMaximum']}")
     if isinstance(value, dict):
         props = schema.get("properties", {})
         for key in schema.get("required", []):
@@ -467,6 +470,35 @@ def subject_box_checks(box):
     return errs
 
 
+def camera_checks(cam, bounds):
+    """Mesh §3.1 (RFC 0015): effective.camera by $defs/camera, its to_mesh rigid (row-major, last row 0 0 0 1, the 3x3 a
+    rotation), and the centre of the mesh's bounds in front of it."""
+    f = SCHEMAS / "profiles" / "mesh" / "vocabulary.schema.json"
+    errs = [f"effective.camera {e}" for e in validate(cam, load(f)["$defs"]["camera"], f.resolve(), "$.camera")]
+    if errs:
+        return errs
+    m, crop = cam["to_mesh"], cam["crop"]
+    if crop[2] <= 0 or crop[3] <= 0:
+        errs.append("effective.camera's crop has no area (Mesh §3.1)")
+    if any(abs(a - b) > 1e-3 for a, b in zip(m[12:], [0, 0, 0, 1])):
+        errs.append("effective.camera's to_mesh last row isn't 0, 0, 0, 1: it is row-major (Mesh §3.1)")
+        return errs
+    cols = [[m[j], m[4 + j], m[8 + j]] for j in range(3)]
+    dot = lambda a, b: sum(x * y for x, y in zip(a, b))
+    if any(abs(dot(cols[i], cols[j]) - (1 if i == j else 0)) > 1e-3 for i in range(3) for j in range(i, 3)):
+        errs.append("effective.camera's to_mesh isn't rigid: its 3x3 isn't orthonormal (Mesh §3.1)")
+    r = [m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]]
+    det = r[0] * (r[4] * r[8] - r[5] * r[7]) - r[1] * (r[3] * r[8] - r[5] * r[6]) + r[2] * (r[3] * r[7] - r[4] * r[6])
+    if abs(det - 1) > 3e-3:
+        errs.append(f"effective.camera's to_mesh has determinant {det:.3f}, not +1 (Mesh §3.1)")
+    if bounds and not errs:
+        centre = [(a + b) / 2 for a, b in zip(bounds["min"], bounds["max"])]
+        d = [centre[k] - m[3 + 4 * k] for k in range(3)]
+        if dot(cols[2], d) >= 0:   # camera-frame z = Rᵀ·(p − c), the third column's dot
+            errs.append("the mesh is behind effective.camera: to_mesh isn't in the file's frame after placement (Mesh §3.1)")
+    return errs
+
+
 def described_target_checks(sup):
     """Audio §4.1 (RFC 0008): described_target goes with the target stem, residual with target, spans with described_target."""
     errs, stems = [], sup.get("stems", [])
@@ -528,6 +560,11 @@ def mesh_job_checks(job):
             else:
                 if any(abs((a + b) / 2) > 0.01 * size for a, b in zip(lo, hi)):
                     errs.append(f"output {o['index']}: centered, but the box's centre isn't the origin (Mesh §1.4)")
+        if "camera" in eff:
+            if job["operation"] != "mesh.generate":
+                errs.append(f"effective.camera on {job['operation']}; only mesh.generate reports one (Mesh §3.1)")
+            else:
+                errs += camera_checks(eff["camera"], o.get("bounds"))
         if "texture_size" in o and eff.get("texture") in ("vertex_colors", "none"):
             errs.append(f"output {o['index']}: texture_size on a result without a texture ({eff['texture']})")
     return errs

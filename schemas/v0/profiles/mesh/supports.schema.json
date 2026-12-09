@@ -58,6 +58,10 @@
               "emissive"
             ]
           }
+        },
+        "camera": {
+          "type": "boolean",
+          "description": "Fact: the offer reads the picture through a pinhole camera and reports it as effective.camera (§3.1, RFC 0015)."
         }
       },
       "additionalProperties": {

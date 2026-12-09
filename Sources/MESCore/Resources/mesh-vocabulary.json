@@ -137,6 +137,42 @@
       "type": "boolean",
       "description": "generate_part: chain bones and VRMC_springBone (§3.3). Absent: true where the offer has supports.physics. Gate: supports.physics, for true."
     },
+    "camera": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fov_x_deg",
+        "to_mesh",
+        "crop"
+      ],
+      "properties": {
+        "fov_x_deg": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 180,
+          "description": "The horizontal field of view in degrees, spanning the crop's width."
+        },
+        "to_mesh": {
+          "type": "array",
+          "minItems": 16,
+          "maxItems": 16,
+          "items": {
+            "type": "number"
+          },
+          "description": "The camera-to-world matrix, row-major (translation at indices 3, 7, 11; last row 0, 0, 0, 1), in the returned file's scene frame after every node transform and the §1.4 placement. glTF's camera convention: it looks down its -Z with +Y up. Rigid: the upper 3x3 is a rotation."
+        },
+        "crop": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "number"
+          },
+          "description": "[x, y, w, h]: the region of the input picture the image plane spans, in pixels of the upright input as sent, from its top-left corner; w and h > 0; it may reach past the edges."
+        }
+      },
+      "description": "Not a parameter: the shape of effective.camera on a mesh.generate result from an offer with supports.camera (§3.1, RFC 0015). Square pixels, the principal point at the crop's centre: fx = fy = (w/2) / tan(fov_x_deg/2), cx = x + w/2, cy = y + h/2."
+    },
     "vrm_humanoid_joints": {
       "const": [
         "J_Bip_C_Hips",

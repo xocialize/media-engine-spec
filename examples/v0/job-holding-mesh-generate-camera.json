@@ -1,0 +1,143 @@
+{
+  "id": "job_01JH01",
+  "operation": "mesh.generate",
+  "state": "holding",
+  "outcome": "succeeded",
+  "plan": {
+    "model": {
+      "id": "pixal3d-1024",
+      "title": "Pixal3D 1024",
+      "license": {
+        "spdx": "LicenseRef-DINOv3",
+        "commercial_use": true,
+        "terms_url": "https://ai.meta.com/resources/models-and-libraries/dinov3-license/",
+        "attribution": "Built with DINOv3",
+        "notice": "Built with DINOv3. TRELLIS.2 is MIT; its DINOv3 conditioner is under the DINOv3 License, whose trade-control and prohibited-use terms apply."
+      }
+    },
+    "effective": {
+      "quality": "best",
+      "max_faces": 200000,
+      "texture": "atlas",
+      "texture_size": 2048,
+      "placement": "grounded",
+      "size_m": 1.8,
+      "seed": 7
+    }
+  },
+  "warnings": [],
+  "result": {
+    "outputs": [
+      {
+        "index": 0,
+        "name": "mesh",
+        "kind": "mesh",
+        "media_type": "model/gltf-binary",
+        "bytes": 9120448,
+        "sha256": "29c4139db23079015846ea8e4364308f8cf32ed425efd001cf612a3d31464566",
+        "href": "/mes/v0/jobs/job_01JH01/outputs/0",
+        "vertices": 101433,
+        "faces": 199912,
+        "bounds": {
+          "min": [
+            -0.505,
+            0.0,
+            -0.311
+          ],
+          "max": [
+            0.505,
+            1.8,
+            0.296
+          ]
+        },
+        "texture_size": 2048
+      },
+      {
+        "index": 1,
+        "name": "preview",
+        "kind": "image",
+        "media_type": "image/png",
+        "bytes": 288406,
+        "sha256": "3421ea0c17b48159110904918f8ede02f928797089a71b4fcaf4b78d771a8c52",
+        "href": "/mes/v0/jobs/job_01JH01/outputs/1",
+        "width": 768,
+        "height": 768
+      }
+    ],
+    "effective": {
+      "quality": "best",
+      "max_faces": 200000,
+      "texture": "atlas",
+      "texture_size": 2048,
+      "background": "alpha",
+      "placement": "grounded",
+      "size_m": 1.8,
+      "seed": 7,
+      "camera": {
+        "fov_x_deg": 20,
+        "to_mesh": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0.9,
+          0,
+          0,
+          1,
+          5.6,
+          0,
+          0,
+          0,
+          1
+        ],
+        "crop": [
+          -48,
+          0,
+          1120,
+          1120
+        ]
+      },
+      "model_params": {
+        "steps": 12,
+        "fov": 20
+      }
+    },
+    "provenance": {
+      "engine": {
+        "id": "eng_gaea01",
+        "name": "Studio Gaea",
+        "implementation": "gaea",
+        "version": "1.4.0"
+      },
+      "operation": "mesh.generate",
+      "profile_version": "0.1",
+      "model": {
+        "id": "pixal3d-1024",
+        "title": "Pixal3D 1024",
+        "license": {
+          "spdx": "LicenseRef-DINOv3",
+          "commercial_use": true,
+          "terms_url": "https://ai.meta.com/resources/models-and-libraries/dinov3-license/",
+          "attribution": "Built with DINOv3",
+          "notice": "Built with DINOv3. TRELLIS.2 is MIT; its DINOv3 conditioner is under the DINOv3 License, whose trade-control and prohibited-use terms apply."
+        }
+      },
+      "seed": 7,
+      "timings": {
+        "received_at": "2026-12-09T18:00:00Z",
+        "queue_ms": 3,
+        "prepare_ms": 2400,
+        "run_ms": 88300
+      }
+    }
+  },
+  "retention": {
+    "outputs_expire_at": "2026-12-09T19:01:31Z",
+    "record_expires_at": "2026-12-10T18:01:31Z"
+  },
+  "created_at": "2026-12-09T18:00:00Z",
+  "updated_at": "2026-12-09T18:01:31Z"
+}

@@ -690,5 +690,62 @@ enum MeshTests {
             }
             return Note(notes.joined(separator: "; "))
         },
+        ConformanceTest("MESH-019", "generate camera: an offer with supports.camera reports effective.camera, rigid, the mesh in front of it, and composed with the placement; one without reports none",
+                        spec: "Mesh §3.1, §4.1", applies: { p in
+            if let skip = offers("mesh.generate")(p) { return skip }
+            return p.descriptor("mesh.generate")!.models.contains { $0.supports(K.camera)?.boolValue == true }
+                ? nil : "no mesh.generate offer states supports.camera"
+        }) { p in
+            let d = p.descriptor("mesh.generate")!
+            let key = MeshProfile.Effective.camera
+            func camera(_ job: Job, _ what: String) throws -> MeshCamera {
+                guard let value = job.result?.effective[key] else { throw Failure("\(what) reports no effective.camera (Mesh §3.1)") }
+                try p.schemas.require(value, "profiles/mesh/vocabulary.schema.json#/$defs/camera", "\(what) effective.camera")
+                guard let cam = MeshCamera(value) else { throw Failure("\(what): effective.camera isn't {fov_x_deg, to_mesh, crop}") }
+                let problems = cam.problems()
+                try check(problems.isEmpty, "\(what): \(problems.joined(separator: "; ")) (Mesh §3.1)")
+                return cam
+            }
+            var notes: [String] = []
+            // Named-only offers run too, named: the models that read a camera often are.
+            for m in d.models where m.supports(K.camera)?.boolValue == true {
+                var r = request(p, d, m)
+                if has(d, P.seed) { r.params?[P.seed] = 19 }
+                let a = try await p.succeed(r)
+                let (_, ao) = try await mesh(p, a)
+                let ca = try camera(a, m.id)
+                let ab = ao.bounds!
+                let q = ca.cameraFrame(ab.center)
+                try check(q[2] < 0, "\(m.id): the centre of the mesh's bounds \(ab.center) is behind the camera (z \(q[2]) in its frame): "
+                          + "to_mesh isn't in the file's frame after placement, or isn't row-major")
+                await p.confirm(a)
+                var note = "\(m.id): \(ca.fovX)° over crop \(ca.crop.map { String(format: "%.1f", $0) }.joined(separator: ", "))"
+                if m.supports(K.deterministic)?.boolValue != false, has(d, P.placement), has(d, P.size), has(d, P.seed) {
+                    var placed = r
+                    placed.params?[P.placement] = "grounded"
+                    placed.params?[P.size] = 2
+                    let b = try await p.succeed(placed)
+                    let (_, bo) = try await mesh(p, b)
+                    let cb = try camera(b, "\(m.id) grounded at 2 m")
+                    let bb = bo.bounds!
+                    let la = ab.extents.max() ?? 1, lb = bb.extents.max() ?? 1
+                    let ra = (0..<3).map { (ca.position[$0] - ab.center[$0]) / la }, rb = (0..<3).map { (cb.position[$0] - bb.center[$0]) / lb }
+                    try check(zip(ra, rb).allSatisfy { abs($0 - $1) <= 1e-3 },
+                              "\(m.id): relative to its bounds the camera moved from \(ra) to \(rb) when placed grounded at 2 m: the placement isn't composed into to_mesh")
+                    try check(zip(ca.rotation, cb.rotation).allSatisfy { abs($0 - $1) <= 1e-3 },
+                              "\(m.id): the camera's rotation changed when the mesh was placed grounded at 2 m (Mesh §3.1: placement keeps it)")
+                    await p.confirm(b)
+                    note += ", composed with placement"
+                }
+                notes.append(note)
+            }
+            if let m = d.models.first(where: { $0.supports(K.camera)?.boolValue != true && $0.namedOnly != true }) {
+                let job = try await p.succeed(request(p, d, m))
+                try check(job.result?.effective[key] == nil, "\(m.id) states no supports.camera but reports effective.camera")
+                await p.confirm(job)
+                notes.append("\(m.id): none, as it states")
+            }
+            return Note(notes.joined(separator: "; "))
+        },
     ]
 }

@@ -931,6 +931,33 @@ Minor releases (Base 0.1 gains optional fields; old engines and clients still va
     Not run: a real VLM. pixel-agency-normalizer 0.7.0 answers questions on its image-analysis models; Gaea moves to
     both (AB-A-0390).
 
+- **`v0.20.0`** (2026-12-09; Gaea's AB-A-0396, for vrmx-studio's AB-A-0394: a garment drawn on a known-camera render
+  of a reference body, made into a mesh by Pixal3D and put back on the body by the camera alone): **the camera through
+  which `mesh.generate` read the picture** ([RFC 0015](../rfcs/0015-mesh-camera.md)).
+  - **Mesh §3.1:** a result from an offer with `supports.camera: true` reports `effective.camera`:
+    `{fov_x_deg, to_mesh, crop}`. `to_mesh` is the camera-to-world matrix, 16 numbers row-major (translation at 3, 7,
+    11; last row `0 0 0 1`), in the returned file's scene frame after every node transform and the §1.4 placement,
+    glTF's camera convention (looks down −Z, +Y up), rigid (placement moves the camera to `s·c + t` and keeps its
+    rotation). `crop` is `[x, y, w, h]` in pixels of the upright input as sent, possibly past its edges;
+    `fov_x_deg` spans its width. Square pixels, principal point at the crop's centre: `fx = fy = (w/2)/tan(fov/2)`.
+  - **Mesh §4.1:** `supports.camera` on `generate` offers, boolean, absent `false`, a Fact (there is no request
+    parameter). An offer without it reports no camera.
+  - **Schemas:** `supports.schema.json` (`generate_supports.camera`), `vocabulary.schema.json` (`$defs/camera`, the
+    shape of `effective.camera`, not a parameter). Both schema validators gain `exclusiveMaximum`.
+  - **MESCore:** `MeshProfile.SupportsKey.camera`, `MeshProfile.Effective.camera`, and `MeshCamera` (JSON both ways,
+    `problems`, `placed(scale:offset:)` for composing a model's camera with the placement, `intrinsics`,
+    `cameraFrame(_:)`, `project(_:)`).
+  - **Mock:** `mock-trellis` states `supports.camera` and reports a 40° camera in front of the object over a square
+    crop 1.6 times the cut-out (past the suite's ball's edges), composed with its placement; `mock-mesh-open` reports
+    none. Example: `job-holding-mesh-generate-camera.json` (Pixal3D-shaped). The example validator checks a camera's
+    shape, rigidity and that the mesh is in front of it.
+  - **Conformance:** MESH-019 (skipped when no generate offer states the key). Every offer with the key runs, named,
+    named-only offers included: the camera valid and rigid, the mesh's centre in front of it, and, where the offer is
+    deterministic and takes `placement` and `size_m`, the same rotation and relative place when grounded at 2 m.
+  - 245 tests pass (238 before); the example validator rejects 157 of 157 mutations and validates 70 examples.
+    Not run: a real camera model. Gaea composes its placement into `to_mesh` and gaea-plugin-trellis2 passes Pixal3D's
+    camera through; the crop comes from mlx-3d (AB-A-0395). §7's several views stay later.
+
 ## Next: Image after 0.1
 
 - **A model for `image.locate`:** Open Vision Banana 4B needs an MLX port (mlx-image); mlx-3d's twelve pictures with
