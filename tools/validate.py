@@ -560,6 +560,8 @@ def mesh_job_checks(job):
             else:
                 if any(abs((a + b) / 2) > 0.01 * size for a, b in zip(lo, hi)):
                     errs.append(f"output {o['index']}: centered, but the box's centre isn't the origin (Mesh §1.4)")
+        if "camera" in eff and any(w["code"] == "camera_unavailable" for w in job.get("warnings", [])):
+            errs.append("camera_unavailable beside effective.camera: it says the camera is absent (Mesh §3.1)")
         if "camera" in eff:
             if job["operation"] != "mesh.generate":
                 errs.append(f"effective.camera on {job['operation']}; only mesh.generate reports one (Mesh §3.1)")

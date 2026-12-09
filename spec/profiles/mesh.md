@@ -143,6 +143,10 @@ against it.
 - **The picture's camera** ([RFC 0015](../../rfcs/0015-mesh-camera.md)). An offer that states `supports.camera: true`
   reads the picture through a pinhole camera, and every successful job on it reports that camera as
   `effective.camera`: `{fov_x_deg, to_mesh, crop}`. An offer that doesn't state the key reports none.
+  - **No camera to report.** When the model didn't read the picture through its camera on this run (Pixal3D
+    stretches an opaque picture whose matte found nothing to a square, and no pinhole maps that), the job succeeds
+    without `effective.camera` and warns `camera_unavailable`. A camera that doesn't map the picture is never
+    reported, and `camera_unavailable` never comes beside a camera.
   - **`to_mesh`** is the camera-to-world matrix, 16 numbers, **row-major** (the translation at indices 3, 7 and 11,
     the last row `0, 0, 0, 1`; glTF's node `matrix` is column-major, so a client writing it into a node transposes
     it). "World" is the returned file's scene frame: where the file's default scene puts its meshes after every node
@@ -295,6 +299,7 @@ The profile adds these warning codes to Base's:
 | `faces_reduced` | The mesh was decimated to an offer's limit the request didn't ask for (§1.9) |
 | `texture_reduced` | The texture was scaled down to an offer's limit the request didn't ask for (§1.9) |
 | `background_kept` | The image was opaque and the offer can't remove its background (§3.1) |
+| `camera_unavailable` | An offer with `supports.camera` has no camera that maps the picture on this run, so `effective.camera` is absent (§3.1) |
 | `joints_dropped` | Template joints the mesh has no part for were left out (§3.2) |
 | `skin_replaced` | The input's skin was replaced (§3.2) |
 | `animations_dropped` | The input's animations were dropped (§3.2) |
@@ -331,7 +336,7 @@ An engine conforms to Mesh 0.1 for the operations it offers when:
 | MESH-016 | `generate_part` textures: `texture: none` gives no texture, no `COLOR_0` and no `texture_size`; a `texture` the named offer doesn't list is 422; `effective` reports `part`, `physics`, `texture` and `background` |
 | MESH-017 | `subject_box`: a box outside the image or with no area is 400; a box to an offer without `supports.subject_box` is 422; no box to a named offer that requires one is 422; `effective.subject_box` echoes the box |
 | MESH-018 | `generate_part` inputs: a request without `body` is 400; bytes that aren't a GLB are `input_invalid`; a `part` the named offer doesn't list is 422; an opaque picture runs where the offer has `background_removal` and is refused where it doesn't |
-| MESH-019 | `generate` camera: every offer that states `supports.camera` (named-only offers included, named) reports `effective.camera` by `$defs/camera` with a rigid `to_mesh`, and the centre of the mesh's bounds is in front of it; where the offer is deterministic and takes `placement` and `size_m`, `grounded` at 2 m with the same seed keeps the rotation and the camera's place relative to the bounds, scaled; an offer without the key reports no camera |
+| MESH-019 | `generate` camera: every offer that states `supports.camera` (named-only offers included, named) reports `effective.camera` by `$defs/camera` with a rigid `to_mesh`, and the centre of the mesh's bounds is in front of it, or reports none and warns `camera_unavailable` (never both, never neither); where the offer is deterministic and takes `placement` and `size_m`, `grounded` at 2 m with the same seed keeps the rotation and the camera's place relative to the bounds, scaled; an offer without the key reports no camera |
 
 Base's tests of what each offer supports (BASE-014 to BASE-018) and of users' acceptance (BASE-019) run on the Mesh
 operations an engine offers.

@@ -690,16 +690,22 @@ enum MeshTests {
             }
             return Note(notes.joined(separator: "; "))
         },
-        ConformanceTest("MESH-019", "generate camera: an offer with supports.camera reports effective.camera, rigid, the mesh in front of it, and composed with the placement; one without reports none",
+        ConformanceTest("MESH-019", "generate camera: an offer with supports.camera reports effective.camera, rigid, the mesh in front of it, and composed with the placement, or none with camera_unavailable; one without reports none",
                         spec: "Mesh §3.1, §4.1", applies: { p in
             if let skip = offers("mesh.generate")(p) { return skip }
             return p.descriptor("mesh.generate")!.models.contains { $0.supports(K.camera)?.boolValue == true }
                 ? nil : "no mesh.generate offer states supports.camera"
         }) { p in
             let d = p.descriptor("mesh.generate")!
-            let key = MeshProfile.Effective.camera
-            func camera(_ job: Job, _ what: String) throws -> MeshCamera {
-                guard let value = job.result?.effective[key] else { throw Failure("\(what) reports no effective.camera (Mesh §3.1)") }
+            let key = MeshProfile.Effective.camera, unavailable = MeshProfile.WarningCode.cameraUnavailable
+            /// The job's camera, or nil when it has none and says so with `camera_unavailable` (Mesh §3.1, v0.20.1).
+            func camera(_ job: Job, _ what: String) throws -> MeshCamera? {
+                let warned = job.warnings.contains { $0.code == unavailable }
+                guard let value = job.result?.effective[key] else {
+                    try check(warned, "\(what) reports no effective.camera and doesn't warn \(unavailable) (Mesh §3.1)")
+                    return nil
+                }
+                try check(!warned, "\(what) reports effective.camera and warns \(unavailable) beside it (Mesh §3.1)")
                 try p.schemas.require(value, "profiles/mesh/vocabulary.schema.json#/$defs/camera", "\(what) effective.camera")
                 guard let cam = MeshCamera(value) else { throw Failure("\(what): effective.camera isn't {fov_x_deg, to_mesh, crop}") }
                 let problems = cam.problems()
@@ -713,7 +719,11 @@ enum MeshTests {
                 if has(d, P.seed) { r.params?[P.seed] = 19 }
                 let a = try await p.succeed(r)
                 let (_, ao) = try await mesh(p, a)
-                let ca = try camera(a, m.id)
+                guard let ca = try camera(a, m.id) else {
+                    await p.confirm(a)
+                    notes.append("\(m.id): no camera, \(unavailable)")
+                    continue
+                }
                 let ab = ao.bounds!
                 let q = ca.cameraFrame(ab.center)
                 try check(q[2] < 0, "\(m.id): the centre of the mesh's bounds \(ab.center) is behind the camera (z \(q[2]) in its frame): "
@@ -726,7 +736,9 @@ enum MeshTests {
                     placed.params?[P.size] = 2
                     let b = try await p.succeed(placed)
                     let (_, bo) = try await mesh(p, b)
-                    let cb = try camera(b, "\(m.id) grounded at 2 m")
+                    guard let cb = try camera(b, "\(m.id) grounded at 2 m") else {
+                        throw Failure("\(m.id): a camera at seed 19, but \(unavailable) on the same seed grounded at 2 m, where it is deterministic")
+                    }
                     let bb = bo.bounds!
                     let la = ab.extents.max() ?? 1, lb = bb.extents.max() ?? 1
                     let ra = (0..<3).map { (ca.position[$0] - ab.center[$0]) / la }, rb = (0..<3).map { (cb.position[$0] - bb.center[$0]) / lb }

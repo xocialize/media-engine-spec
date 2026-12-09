@@ -23,6 +23,23 @@ struct CameraRewriter: MediaEngine {
     }
 }
 
+/// A generate engine that drops the camera from every result, warning `camera_unavailable` or not, or warns it beside
+/// the camera (v0.20.1).
+struct CameraDropper: MediaEngine {
+    let drop: Bool, warn: Bool
+    func descriptors() async -> [Descriptor] { [MockMeshEngine.descriptor("mesh.generate")] }
+    func run(_ context: RunContext) async throws -> RunOutput {
+        var output = try await MockMeshEngine().run(context)
+        guard output.effective[MeshProfile.Effective.camera] != nil else { return output }
+        if drop { output.effective[MeshProfile.Effective.camera] = nil }
+        if warn {
+            output.warnings.append(Warning(code: MeshProfile.WarningCode.cameraUnavailable,
+                                           message: "The matte found nothing; the whole picture was stretched to the model's square, so no camera maps it."))
+        }
+        return output
+    }
+}
+
 @Suite("RFC 0015: mesh.generate reports the picture's camera", .serialized)
 struct MeshCameraTests {
     func wire(_ port: Int) -> Wire { Wire(baseURL: URL(string: "http://127.0.0.1:\(port)/mes/v0")!) }
@@ -68,6 +85,20 @@ struct MeshCameraTests {
             MeshCamera(fovX: c.fovX, rotation: [-1, 0, 0, 0, 1, 0, 0, 0, -1], position: c.position, crop: c.crop)
         })
         #expect(behind.results.first?.detail?.contains("is behind the camera") == true, "\(behind.results.first?.detail ?? "")")
+    }
+
+    @Test("v0.20.1: no camera with camera_unavailable passes MESH-019; no camera without it, or a camera beside it, fails")
+    func cameraUnavailable() async throws {
+        let dropped = try await run(CameraDropper(drop: true, warn: true))
+        #expect(dropped.results.first?.status == .pass, "\(failures(dropped))")
+        #expect(dropped.results.first?.detail?.hasPrefix("mock-trellis: no camera, camera_unavailable") == true, "\(dropped.results.first?.detail ?? "")")
+        let silent = try await run(CameraDropper(drop: true, warn: false))
+        #expect(silent.results.first?.status == .fail)
+        #expect(silent.results.first?.detail?.contains("doesn't warn camera_unavailable") == true, "\(silent.results.first?.detail ?? "")")
+        let both = try await run(CameraDropper(drop: false, warn: true))
+        #expect(both.results.first?.status == .fail)
+        #expect(both.results.first?.detail?.contains("beside it") == true, "\(both.results.first?.detail ?? "")")
+        #expect(MeshProfile.WarningCode.cameraUnavailable == "camera_unavailable")
     }
 
     @Test("An engine without supports.camera on any generate offer skips MESH-019")

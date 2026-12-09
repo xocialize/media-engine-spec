@@ -53,6 +53,9 @@ public enum MeshProfile {
         public static let flatResult = "flat_result", facesReduced = "faces_reduced", textureReduced = "texture_reduced"
         public static let backgroundKept = "background_kept", jointsDropped = "joints_dropped", skinReplaced = "skin_replaced"
         public static let animationsDropped = "animations_dropped"
+        /// An offer with `supports.camera` has no camera that maps the picture on this run, so `effective.camera` is
+        /// absent (§3.1, RFC 0015 as amended in v0.20.1). Never beside a camera.
+        public static let cameraUnavailable = "camera_unavailable"
     }
 
     /// Error reasons the profile registers (§5).

@@ -958,6 +958,19 @@ Minor releases (Base 0.1 gains optional fields; old engines and clients still va
     Not run: a real camera model. Gaea composes its placement into `to_mesh` and gaea-plugin-trellis2 passes Pixal3D's
     camera through; the crop comes from mlx-3d (AB-A-0395). §7's several views stay later.
 
+- **`v0.20.1`** (2026-12-09; Gaea's question on AB-A-0396): **a run with no camera to report**
+  ([RFC 0015](../rfcs/0015-mesh-camera.md), amended).
+  - **Mesh §3.1, §5:** when an offer with `supports.camera` has no camera that maps the picture on a run (Pixal3D
+    stretches an opaque picture whose matte found nothing to a square), the job succeeds without `effective.camera`
+    and warns `camera_unavailable`. A camera that doesn't map the picture is never reported, and the warning never
+    comes beside a camera. Option (a) of Gaea's question: the mesh is still useful, and failing the job would take it
+    from clients that don't need the camera.
+  - **MESCore:** `MeshProfile.WarningCode.cameraUnavailable`.
+  - **Conformance:** MESH-019 accepts no camera with `camera_unavailable` (and skips the placement step for that
+    offer); a camera beside the warning, or neither, fails. The example validator rejects the warning beside a camera.
+  - 246 tests pass (245 before); the example validator rejects 158 of 158 mutations. gaea-plugin-trellis2 0.4.0
+    already does this.
+
 ## Next: Image after 0.1
 
 - **A model for `image.locate`:** Open Vision Banana 4B needs an MLX port (mlx-image); mlx-3d's twelve pictures with

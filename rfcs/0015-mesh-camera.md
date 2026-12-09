@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted (2026-12-09) |
-| **Affects** | Mesh 0.1 (§3.1, §4.1, §6); `supports.schema.json`, `vocabulary.schema.json`; MESCore; the schema validators (`exclusiveMaximum`); the mock; the conformance suite (MESH-019) |
+| **Status** | Accepted (2026-12-09); amended in v0.20.1: a camera that doesn't map to the picture is left out with `camera_unavailable` |
+| **Affects** | Mesh 0.1 (§3.1, §4.1, §5, §6); `supports.schema.json`, `vocabulary.schema.json`; MESCore; the schema validators (`exclusiveMaximum`); the mock; the conformance suite (MESH-019) |
 | **Author** | xocialize |
 | **Context** | Gaea AB-A-0396, for vrmx-studio's AB-A-0394: a garment drawn on a known-camera render of a reference body, made into a mesh by Pixal3D and put back on that body by the camera alone |
 
@@ -62,8 +62,15 @@ A point `p` of the file's scene is at `q = inverse(to_mesh) · p` in the camera'
 when `q.z < 0`, and it lands at `u = cx + fx · q.x / −q.z`, `v = cy − fy · q.y / −q.z` in the picture.
 
 **When it is reported.** Every successful `mesh.generate` job on an offer that states `supports.camera: true`
-reports `effective.camera`. An offer that doesn't state it doesn't report one. The camera is a fact of the run, not a
-request: it follows `x-pixal3d.fov` or whatever else set it, and the client reads what ran.
+reports `effective.camera`, or says why it can't. An offer that doesn't state it doesn't report one. The camera is a
+fact of the run, not a request: it follows `x-pixal3d.fov` or whatever else set it, and the client reads what ran.
+
+**When no camera maps to the picture** (amended in v0.20.1). A model can run without reading the picture through its
+camera: Pixal3D, when the matte finds no object in an opaque picture, stretches the whole picture to a square, and no
+pinhole maps that onto the image plane. The job still succeeds, since the mesh is still a mesh of the picture. It
+reports no `effective.camera` and warns **`camera_unavailable`**, saying why. An engine MUST NOT report a camera that
+doesn't map the picture as above, and MUST NOT warn `camera_unavailable` beside a camera. A client that needs the
+camera can retry with a cut-out picture or another seed.
 
 ### Mesh §4.1: `supports.camera`
 
@@ -78,7 +85,9 @@ camera names an offer that states it.
   required, `to_mesh` 16 numbers, `crop` 4, `fov_x_deg` in (0, 180). The schema can't say the matrix is rigid; the
   kit and the suite check that.
 - The two schema validators (MESCore's and `tools/validate.py`) gain `exclusiveMaximum`.
-- MESCore: `MeshProfile.SupportsKey.camera`, `MeshProfile.Effective.camera`, and `MeshCamera`: read and written as
+- Mesh §5: the warning `camera_unavailable` (v0.20.1).
+- MESCore: `MeshProfile.SupportsKey.camera`, `MeshProfile.Effective.camera`, `MeshProfile.WarningCode.cameraUnavailable`
+  (v0.20.1), and `MeshCamera`: read and written as
   JSON, `problems` (the shape and the rigidity), `placed(scale:offset:)` (the camera after §1.4's placement, the one
   implementation of `s·c + t`), the intrinsics, and `project(_:)` (the formula above).
 - The mock: `mock-trellis` states `supports.camera: true` and reports a camera in front of the object, its crop a
@@ -95,10 +104,15 @@ camera names an offer that states it.
 - **The camera on `generate_part` or `rig`.** A part comes back in the body's coordinates (§3.3) and a rig keeps its
   input; neither has a picture's camera to report yet.
 - **Distortion.** A pinhole is all the models have.
+- **Failing a job that has no camera** (`input_invalid`, a reason such as `no_subject`), asked as option (b) in
+  AB-A-0396. The mesh is still useful, a client that doesn't need the camera would lose it, and the warning tells one
+  that does why it is missing.
 
 ## Compatibility
 
-Additive. An offer that doesn't state `supports.camera` is unchanged and still conforms: MESH-019 is skipped. A client
+Additive. An offer that doesn't state `supports.camera` is unchanged and still conforms: MESH-019 is skipped.
+v0.20.1 relaxes the rule for a run that has no camera to report, and adds a warning code; a client that read v0.20.0
+as "always a camera" checks for `effective.camera` before using it. A client
 that ignores `effective.camera` is unchanged. An engine that states the key takes on the shape, the frame and the
 rigidity. The minor version is bumped: v0.20.0.
 
@@ -107,7 +121,9 @@ rigidity. The minor version is bumped: v0.20.0.
 **MESH-019**, when a `generate` offer states `supports.camera: true`. Every such offer runs, named (named-only offers
 included, since the models that read a camera often are), at its cheapest tier and fewest faces:
 - `effective.camera` is present and valid against `$defs/camera`, and the matrix is rigid (last row `0 0 0 1`, the
-  3×3 orthonormal with determinant +1, to 1e-3).
+  3×3 orthonormal with determinant +1, to 1e-3). Or, from v0.20.1, it is absent and the job warns
+  `camera_unavailable`; then the checks below that need a camera are skipped for that offer. A camera beside
+  `camera_unavailable`, or neither, fails.
 - The centre of the mesh's bounds is in front of the camera (`q.z < 0`). A matrix in the model's frame, before
   placement, or transposed, fails this for the suite's ball.
 - Where the offer is deterministic and the descriptor takes `placement` and `size_m`, a second run with the same seed,
@@ -131,6 +147,7 @@ included, since the models that read a camera often are), at its cheapest tier a
 
 ## Decision
 
-Accepted on 2026-12-09, for Gaea's AB-A-0396. It landed in MESKit v0.20.0. Gaea composes its placement root into
+Accepted on 2026-12-09, for Gaea's AB-A-0396. It landed in MESKit v0.20.0, and v0.20.1 added `camera_unavailable`
+for the run Gaea found with no camera to report (option (a) of AB-A-0396's question). Gaea composes its placement root into
 `to_mesh`, and gaea-plugin-trellis2 passes the package's camera and crop through GPP once mlx-3d adds the crop
 (AB-A-0395).

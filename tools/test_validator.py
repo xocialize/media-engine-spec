@@ -295,6 +295,8 @@ def main():
                      "a camera behind the mesh"),
         example_case("job-holding-mesh-generate-camera.json", setp(["result", "effective", "camera", "lens"], "pinhole"), "camera",
                      "a camera with another member"),
+        example_case("job-holding-mesh-generate-camera.json", setp(["warnings"], [{"code": "camera_unavailable", "message": "none"}]),
+                     "camera_unavailable", "camera_unavailable beside a camera"),
         # RFC 0010: image.locate
         example_case("job-holding-locate.json", setp(["result", "outputs", 0, "value", 0, "width"], 0.9), "right edge",
                      "a located box reaching past the image"),
