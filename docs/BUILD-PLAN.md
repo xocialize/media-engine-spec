@@ -971,7 +971,7 @@ Minor releases (Base 0.1 gains optional fields; old engines and clients still va
   - 246 tests pass (245 before); the example validator rejects 158 of 158 mutations. gaea-plugin-trellis2 0.4.0
     already does this.
 
-- **`v0.21.0`** (not released; AB-A-0438, for the GEM-X port): **Motion 0.1**, a sixth profile, with one operation,
+- **`v0.21.0`** (2026-12-25; AB-A-0438, for the GEM-X port): **Motion 0.1**, a sixth profile, with one operation,
   `motion.capture` ([RFC 0016](../rfcs/0016-motion.md)): a video of one person to how they move.
   - **Base:** the kind `motion`, reporting `duration_s`, `fps`, `frames` and `bones` (new). A profile's operations table
     may say an output is not required (`contacts`), and a descriptor lists it when an offer makes it.
@@ -992,7 +992,8 @@ Minor releases (Base 0.1 gains optional fields; old engines and clients still va
     the suite's video. Twelve engines with one thing wrong each fail the tests that name it, and no other Motion test.
   - 260 tests pass (246 before); the example validator rejects 186 of 186 mutations and validates 76 examples;
     `tools/smoke-cli.sh` passes. Thirteen clips written by the GEM-X port follow Motion §1 as they are, and Apple's Vision
-    and GEM-X both find the drawn person. Not run: a real model behind an engine.
+    and GEM-X both find the drawn person. The suite against a local Gaea 1.18.0: 71 passed, 0 failed with the demo
+    plugin's stand-in, and 40 passed, 0 failed with GEM-X itself (not published), MOTION-001 to 012 in both.
 
 ## Next: Image after 0.1
 

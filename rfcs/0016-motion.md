@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Discussing (2026-12-25). The operator chose the profile and the operation's place in it (AB-D-0354); the shape below is built and tested on a branch, and is accepted when it is released |
+| **Status** | Accepted (2026-12-25). The operator chose the profile and the operation's place in it (AB-D-0354) |
 | **Affects** | Base 0.1 (§6, §10.1, §12, §18); a new profile, Motion 0.1; `common.schema.json`, `job.schema.json`; the operations table's shape (an output a descriptor may leave out); MESKit; the mock; the conformance suite (MOTION-001 to MOTION-012) |
 | **Author** | xocialize |
 | **Context** | AB-A-0438, from the GEM-X port (AB-P-0022): a model that reads a person's movement from an ordinary video |
