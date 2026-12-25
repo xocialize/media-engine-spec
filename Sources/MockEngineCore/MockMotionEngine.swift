@@ -210,7 +210,9 @@ public struct MockMotionEngine: MediaEngine {
             guard fingers else { continue }
             for (i, finger) in ["Thumb", "Index", "Middle", "Ring", "Little"].enumerated() {
                 var parent = side + "Hand"
-                for (j, joint) in (finger == "Thumb" ? ["Metacarpal", "Proximal", "Distal"] : ["Proximal", "Intermediate", "Distal"]).enumerated() {
+                // Typed on its own line: Swift 6.3 can't infer the tuple from a conditional of two literals.
+                let joints: [String] = finger == "Thumb" ? ["Metacarpal", "Proximal", "Distal"] : ["Proximal", "Intermediate", "Distal"]
+                for (j, joint) in joints.enumerated() {
                     out.append(still(side + finger + joint, parent, j == 0 ? [s * (i == 0 ? 0.02 : 0.09), 0, 0.03 - 0.02 * Double(i)] : [s * 0.025, 0, 0]))
                     parent = side + finger + joint
                 }
