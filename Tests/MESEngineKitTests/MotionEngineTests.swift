@@ -32,8 +32,9 @@ struct MotionEngineTests {
 
     @Test("capture: a .vrma whose facts the kit reads, the contacts, and effective as it ran; the job validates")
     func captures() async throws {
+        let video = try await Self.capture()   // before connecting: the engine closes a connection that asks nothing for 10 s
         try await app().test(.live) { client in
-            let job = try await client.run(try await Self.capture())
+            let job = try await client.run(video)
             #expect(job.outcome == .succeeded && job.plan?.model.id == "mock-gem" && job.warnings.isEmpty, "\(job.error?.message ?? "") \(job.warnings)")
             let motion = try #require(job.result?.motions.first)
             #expect(motion.mediaType == "model/gltf-binary" && motion.frames == 45 && motion.fps == 30 && motion.durationSeconds == 1.5 && motion.bones == 22)
@@ -74,25 +75,33 @@ struct MotionEngineTests {
 
     @Test("What only the video can tell: past its end, too long whole, nobody there, a cut, others in view, a gap")
     func readsTheVideo() async throws {
+        // Every video is made before connecting: on a slow machine that takes longer than an idle connection may last.
+        let whole = try await Self.capture()
+        @Sendable func with(_ params: [String: JSONValue]) -> JobRequest { var r = whole; r.params = params; return r }
+        let tooLong = try await Self.capture(DrawnPeople.clip(seconds: 2.5), model: "mock-mocap-open")
+        let empty = try await Self.capture(DrawnPeople.clip(hidden: 0..<99))
+        let walksOut = try await Self.capture(DrawnPeople.clip(hidden: 12..<24))
+        var cut = DrawnPeople.clip()
+        cut.frames.replaceSubrange(18..., with: cut.frames[18...].map { $0.enumerated().map { $0.offset % 4 == 3 ? 255 : $0.element / 3 } })
+        let joined = try await Self.capture(cut, model: "mock-mocap-open")
+        let company = try await Self.capture(DrawnPeople.clip(width: 480, others: [.init(phase: 0, at: 1, scale: 0.7)]))
         try await app().test(.live) { client in
             func failure(_ r: JobRequest) async throws -> MESError { try #require(try await client.run(r).error) }
-            let past = try await failure(try await Self.capture(DrawnPeople.clip(), ["end_s": 1.7]))
+            let past = try await failure(with(["end_s": 1.7]))
             #expect(past.code == "out_of_limits" && past.param == "end_s" && past.message.contains("1.50 s long"), "\(past)")
-            let long = try await failure(try await Self.capture(DrawnPeople.clip(seconds: 2.5), model: "mock-mocap-open"))
+            let long = try await failure(tooLong)
             #expect(long.code == "out_of_limits" && long.param == "video" && long.message.contains("start_s and end_s"), "\(long)")
-            let nobody = try await failure(try await Self.capture(DrawnPeople.clip(hidden: 0..<99)))
+            let nobody = try await failure(empty)
             #expect(nobody.code == "input_invalid" && nobody.reason == "person_not_found" && nobody.param == "video")
-            let corner = try await failure(try await Self.capture(DrawnPeople.clip(), ["subject": ["x": 0.02, "y": 0.02]]))
+            let corner = try await failure(with(["subject": ["x": 0.02, "y": 0.02]]))
             #expect(corner.reason == "person_not_found" && corner.param == "subject")
 
-            let gap = try await client.run(try await Self.capture(DrawnPeople.clip(hidden: 12..<24)))
+            let gap = try await client.run(walksOut)
             #expect(gap.warnings.map(\.code) == ["person_lost"] && gap.result?.motions.first?.frames == 45, "\(gap.warnings)")
             #expect(gap.result?.personLost.count == 1 && abs((gap.result?.personLost[0].start ?? 0) - 0.5) < 0.04 && abs((gap.result?.personLost[0].end ?? 0) - 1) < 0.04, "\(gap.result?.personLost ?? [])")
-            var cut = DrawnPeople.clip()
-            cut.frames.replaceSubrange(18..., with: cut.frames[18...].map { $0.enumerated().map { $0.offset % 4 == 3 ? 255 : $0.element / 3 } })
-            let two = try await client.run(try await Self.capture(cut, model: "mock-mocap-open"))
+            let two = try await client.run(joined)
             #expect(two.warnings.contains { $0.code == "cut_found" }, "\(two.warnings)")
-            let others = try await client.run(try await Self.capture(DrawnPeople.clip(width: 480, others: [.init(phase: 0, at: 1, scale: 0.7)])))
+            let others = try await client.run(company)
             #expect(others.warnings.map(\.code) == ["several_people"], "\(others.warnings)")
         }
     }
