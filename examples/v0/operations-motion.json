@@ -1,0 +1,181 @@
+{
+  "etag": "\"ops-452b048543d8\"",
+  "operations": [
+    {
+      "operation": "motion.capture",
+      "profile": "motion",
+      "profile_version": "0.1",
+      "title": "Video to motion",
+      "summary": "How a person in a video moves, as a clip any humanoid character can play.",
+      "inputs": [
+        {
+          "name": "video",
+          "kind": "video",
+          "required": true,
+          "max": 1,
+          "media_types": [
+            "video/mp4",
+            "video/quicktime"
+          ],
+          "notes": "One person, whole body in view, filmed in one shot."
+        }
+      ],
+      "params": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "start_s": {
+            "type": "number",
+            "minimum": 0,
+            "x-mes-ui": {
+              "label": "Start (s)",
+              "group": "Span",
+              "order": 0
+            }
+          },
+          "end_s": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "x-mes-ui": {
+              "label": "End (s)",
+              "group": "Span",
+              "order": 1
+            }
+          },
+          "subject": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "x",
+              "y"
+            ],
+            "properties": {
+              "time_s": {
+                "type": "number",
+                "minimum": 0
+              },
+              "x": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "y": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "x-mes-ui": {
+              "label": "Who to follow",
+              "help": "A point on the person. Leave empty for the largest person.",
+              "advanced": true
+            }
+          },
+          "camera": {
+            "enum": [
+              "still",
+              "free"
+            ],
+            "x-mes-ui": {
+              "label": "Camera",
+              "widget": "picker",
+              "advanced": true
+            }
+          },
+          "fov_x_deg": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "exclusiveMaximum": 180,
+            "x-mes-ui": {
+              "label": "Field of view (degrees)",
+              "advanced": true
+            }
+          }
+        }
+      },
+      "outputs": [
+        {
+          "name": "motion",
+          "kind": "motion",
+          "media_types": [
+            "model/gltf-binary"
+          ],
+          "min": 1,
+          "max": 1
+        },
+        {
+          "name": "contacts",
+          "kind": "data",
+          "media_types": [
+            "application/json"
+          ],
+          "min": 0,
+          "max": 1
+        }
+      ],
+      "limits": {
+        "max_duration_s": 60
+      },
+      "quality_tiers": [
+        "standard"
+      ],
+      "models": [
+        {
+          "id": "demo-motion",
+          "title": "Demo motion reader",
+          "license": {
+            "spdx": "Apache-2.0",
+            "commercial_use": true,
+            "terms_url": "https://www.apache.org/licenses/LICENSE-2.0"
+          },
+          "memory_class": "medium",
+          "speed_class": "standard",
+          "quality_tiers": [
+            "standard"
+          ],
+          "default": true,
+          "limits": {
+            "max_duration_s": 60
+          },
+          "supports": {
+            "subject": true,
+            "camera": [
+              "still",
+              "free"
+            ],
+            "fov": true,
+            "contacts": true,
+            "world_path": true,
+            "cuts": true,
+            "deterministic": true
+          },
+          "notes": "A stand-in. Reads the body without the fingers."
+        },
+        {
+          "id": "demo-mime",
+          "title": "Demo mime",
+          "license": {
+            "spdx": "Apache-2.0",
+            "commercial_use": true,
+            "terms_url": "https://www.apache.org/licenses/LICENSE-2.0"
+          },
+          "memory_class": "small",
+          "speed_class": "fast",
+          "quality_tiers": [
+            "standard"
+          ],
+          "limits": {
+            "max_duration_s": 10
+          },
+          "supports": {
+            "fingers": true
+          },
+          "notes": "A stand-in that reads hands too, but not the way through the room."
+        }
+      ],
+      "remote": {
+        "possible": false
+      }
+    }
+  ]
+}

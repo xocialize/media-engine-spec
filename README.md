@@ -5,7 +5,7 @@ and other media. A client asks for an operation ("fill this masked region", "ups
 normalizes how a specific model is used, and reports what it actually did. Any compliant client can use any
 compliant engine, on any platform.
 
-> **Status:** Base 0.1, Image profile 0.1, Audio profile 0.1, Video profile 0.1 and Mesh profile 0.1 are **drafts** (Audio since `v0.7.0`, with separation since `v0.10.0` and separation by description since `v0.13.0`; Video since `v0.9.0`; Mesh since `v0.11.0`, with parts made to fit a body since `v0.14.0`; Image with `image.locate` and a subject on `image.matte` since `v0.15.0`; a result's quant, port licence and fallback model, and `supports.prompt` on fill and extend, since `v0.17.0`, [RFC 0012](rfcs/0012-what-ran.md); browsers from an allowlisted origin — CORS preflight, headers and Private Network Access — since `v0.18.0`, [RFC 0013](rfcs/0013-browsers.md); a question on `image.describe`, answered as text, since `v0.19.0`, [RFC 0014](rfcs/0014-describe-question.md); the camera through which `mesh.generate` read the picture, since `v0.20.0`, [RFC 0015](rfcs/0015-mesh-camera.md), or `camera_unavailable` when none maps to it, since `v0.20.1`). **MESKit works:** MESCore; the engine kit in
+> **Status:** Base 0.1, Image profile 0.1, Audio profile 0.1, Video profile 0.1, Mesh profile 0.1 and Motion profile 0.1 are **drafts** (Audio since `v0.7.0`, with separation since `v0.10.0` and separation by description since `v0.13.0`; Video since `v0.9.0`; Mesh since `v0.11.0`, with parts made to fit a body since `v0.14.0`; Image with `image.locate` and a subject on `image.matte` since `v0.15.0`; a result's quant, port licence and fallback model, and `supports.prompt` on fill and extend, since `v0.17.0`, [RFC 0012](rfcs/0012-what-ran.md); browsers from an allowlisted origin — CORS preflight, headers and Private Network Access — since `v0.18.0`, [RFC 0013](rfcs/0013-browsers.md); a question on `image.describe`, answered as text, since `v0.19.0`, [RFC 0014](rfcs/0014-describe-question.md); the camera through which `mesh.generate` read the picture, since `v0.20.0`, [RFC 0015](rfcs/0015-mesh-camera.md), or `camera_unavailable` when none maps to it, since `v0.20.1`; Motion, how a person in a video moves, since `v0.21.0`, [RFC 0016](rfcs/0016-motion.md)). **MESKit works:** MESCore; the engine kit in
 > open and paired modes (TLS, pairing, tokens, DNS-SD) with SSE, the WebSocket channel and the MCP binding; the client
 > kit (discovery, pairing, jobs, events, grants, an engine picker for several servers; assets, voice lists and streamed
 > audio since `v0.8.0`) and an in-process transport; the `mes` CLI; MESFormsUI (SwiftUI forms from descriptors, with
@@ -37,12 +37,13 @@ client conformance role before Lite is deprecated.
 | [`spec/profiles/audio.md`](spec/profiles/audio.md) | **Audio profile 0.1:** 5 generative operations (`design_voice`, `speak` with a preset or cloned voice, `edit_speech` modelled on AuK, `generate` for sounds, `compose` for songs) and `separate` (a speaker, the singing, every voice, a song's vocals and instrumental, or a sound described in words with the rest as a residual, one output per stem; RFCs [0006](rfcs/0006-audio-separate-and-auk-edits.md) and [0008](rfcs/0008-separate-described-target.md)), one label set for emotions, styles, nonverbal cues, lyrics sections and stems, the `supports` keys each model offer states, streamed speech, warnings, conformance tests |
 | [`spec/profiles/video.md`](spec/profiles/video.md) | **Video profile 0.1:** 5 operations (`generate` from text, a first and last frame, keyframes at times and a soundtrack; `extend`; `retake`; `upscale`; `interpolate`), seconds in requests and frames in results on each model's grid, one audio track inside a video, the `supports` keys each model offer states, AI-content disclosure, frame previews, warnings, conformance tests. Evaluation: [`docs/VIDEO-EVALUATION.md`](docs/VIDEO-EVALUATION.md) |
 | [`spec/profiles/mesh.md`](spec/profiles/mesh.md) | **Mesh profile 0.1** (RFCs [0007](rfcs/0007-mesh.md), [0009](rfcs/0009-mesh-generate-part.md) and [0015](rfcs/0015-mesh-camera.md)): `mesh.generate` (an image to a textured GLB), `mesh.rig` (a skeleton and skin weights, the geometry kept) and `mesh.generate_part` (a rigged part, hair first, read from a picture and a box and returned where its body is, with spring bones), glTF 2.0 binary with fixed axes, placement and scale, the facts every mesh reports, a preview still with every result, a warning (or refusal) for a flat "card", skeleton templates, the `supports` keys each model offer states, an offer's required attribution ("Built with DINOv3"), and the camera through which a model read the picture (`effective.camera`) |
-| [`schemas/v0/`](schemas/v0/) | JSON Schemas (draft 2020-12) for every Base message, each profile's vocabulary and operations table, every profile's `supports` keys, and Audio's, Video's and Mesh's job requests |
+| [`spec/profiles/motion.md`](spec/profiles/motion.md) | **Motion profile 0.1** (RFC [0016](rfcs/0016-motion.md)): `motion.capture`, a video of one person to a VRM Animation (`.vrma`) that any VRM character can play, with fixed axes, floor and rest pose, the span and the person to read, the facts every motion reports, a bone the model doesn't read left out, when each foot stays still (`contacts`), when the person was lost (`effective.lost`), the `supports` keys each model offer states, warnings, conformance tests |
+| [`schemas/v0/`](schemas/v0/) | JSON Schemas (draft 2020-12) for every Base message, each profile's vocabulary and operations table, every profile's `supports` keys, and Audio's, Video's, Mesh's and Motion's job requests |
 | [`examples/v0/`](examples/v0/) | Realistic messages, each validated against its schema |
 | [`tools/`](tools/) | `validate.py` (schemas + examples + profile rules, no dependencies), `test_validator.py` (negative tests), `make_examples.py` |
-| [`Package.swift`](Package.swift), `Sources/`, `Tests/` | **MESKit:**<br/>• **MESCore:** types, a schema validator, the Image, Audio, Video and Mesh tables, cue, WAV, frame-grid and GLB helpers, the pairing code.<br/>• **MESEngineCore:** the engine core (jobs, spool, retention), no networking.<br/>• **MESEngineKit:** the engine side of Base on Hummingbird 2.<br/>• **MESClientKit:** the client side (discovery, pairing, jobs, events, grants).<br/>• **MESInProcess:** an in-process engine behind the client API.<br/>• **MESFormsUI:** SwiftUI forms rendered from descriptors, and `mes-forms-gallery`.<br/>• **MESEngineUI:** an engine app's own console (queue, enabled set of models, System monitor, menu-bar item), and `mes-console-gallery`.<br/>• **MESConformance:** the conformance suite and `mes-conformance`.<br/>• **`mes`:** the command-line client.<br/>• **MockEngineCore** and **`mes-mock-engine`.** |
+| [`Package.swift`](Package.swift), `Sources/`, `Tests/` | **MESKit:**<br/>• **MESCore:** types, a schema validator, the Image, Audio, Video, Mesh and Motion tables, cue, WAV, frame-grid, GLB and VRM Animation helpers, the pairing code.<br/>• **MESEngineCore:** the engine core (jobs, spool, retention), no networking.<br/>• **MESEngineKit:** the engine side of Base on Hummingbird 2.<br/>• **MESClientKit:** the client side (discovery, pairing, jobs, events, grants).<br/>• **MESInProcess:** an in-process engine behind the client API.<br/>• **MESFormsUI:** SwiftUI forms rendered from descriptors, and `mes-forms-gallery`.<br/>• **MESEngineUI:** an engine app's own console (queue, enabled set of models, System monitor, menu-bar item), and `mes-console-gallery`.<br/>• **MESConformance:** the conformance suite and `mes-conformance`.<br/>• **`mes`:** the command-line client.<br/>• **MockEngineCore** and **`mes-mock-engine`.** |
 | [`docs/BUILD-PLAN.md`](docs/BUILD-PLAN.md) | R0: the Swift SDKs, mock engine, conformance suite and `mes` CLI |
-| [`docs/CONFORMANCE.md`](docs/CONFORMANCE.md) | The conformance catalogue: every BASE, IMAGE, AUDIO, VIDEO and MESH test, and how to run them |
+| [`docs/CONFORMANCE.md`](docs/CONFORMANCE.md) | The conformance catalogue: every BASE, IMAGE, AUDIO, VIDEO, MESH and MOTION test, and how to run them |
 | [`rfcs/`](rfcs/) | How changes are proposed |
 
 ## Checking the documents
@@ -207,6 +208,24 @@ its attribution and the preview as fallback (SceneKit, from MESCore's reader: ma
 `MeshInputWell` takes a GLB or a `.vrm`; `ImageBoxPicker` is the `box` widget, a rectangle dragged on a picture for
 `subject_box`, and the form shows a box or spring bones only where an offer takes them. MESClientKit's `downloadMesh`
 fetches a result's GLB and preview together.
+
+Motions (Motion 0.1, RFC 0016). The mock's offers read a drawn person: `mock-gem` (shaped like GEM-X: up to 60 s, a
+still camera, a field of view, foot and hand contacts, no fingers, under a licence with an attribution) and
+`mock-mocap-open` (up to 2 s, a moving camera, one person picked by a point, fingers, cuts noticed). The first command
+writes a video to try them on:
+
+```bash
+swift run mes-conformance person wave.mp4
+```
+
+```bash
+swift run mes run motion.capture -i video=wave.mp4
+```
+
+MESCore's `MotionFile` reads and writes the `.vrma` files, computes their facts and finds what breaks the profile's
+conventions; `MotionContacts` and `JobResult.personLost` read the rest of a result. The kit fills an output's facts from
+its file, checks spans and subjects before a run, and warns `person_lost` when an engine reports a gap. MESClientKit's
+`downloadMotion` saves the clip as `.vrma`, with its contacts beside it.
 
 MESFormsUI has a `VideoInputWell` (choose or drop a clip, play it, see its frames), a `VideoPlayerView` with the clip's
 facts, a `FramePreviewStrip` for a file's thumbnails or a running job's stills (`FramePreviews`), and

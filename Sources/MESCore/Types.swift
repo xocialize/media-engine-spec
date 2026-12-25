@@ -9,6 +9,8 @@ public enum Kind: String, Codable, Sendable, CaseIterable {
     case text, image, mask, video, audio, data
     /// A 3D asset: glTF 2.0 binary (`model/gltf-binary`) in 0.1 (RFC 0007, Mesh §1.1).
     case mesh
+    /// A humanoid motion: a VRM Animation 1.0 clip, a glTF 2.0 binary, in 0.1 (RFC 0016, Motion §1.1).
+    case motion
 }
 public enum QualityTier: String, Codable, Sendable, CaseIterable { case draft, standard, best }
 public enum JobState: String, Codable, Sendable, CaseIterable { case received, fetching, waiting, running, holding, purged }
@@ -812,7 +814,7 @@ public struct Output: Codable, Sendable, Equatable {
     public var height: Int?
     public var durationSeconds: Double?
     public var fps: Double?
-    /// A video output's frame count (§10.1).
+    /// A video output's frame count, or a motion's key times (§10.1).
     public var frames: Int?
     /// Audio facts (§10.1). On a video output they describe its audio track, and are absent when it has none.
     public var sampleRate: Int?
@@ -826,26 +828,32 @@ public struct Output: Codable, Sendable, Equatable {
     public var bounds: MeshBounds?
     public var textureSize: Int?
     public var joints: Int?
+    /// A motion's humanoid bones with a rotation track (§10.1, RFC 0016), beside `durationSeconds`, `fps` and `frames`.
+    public var bones: Int?
     enum CodingKeys: String, CodingKey {
         case index, name, kind, bytes, sha256, href, width, height, fps, frames, channels, value
         case mediaType = "media_type", durationSeconds = "duration_s", sampleRate = "sample_rate", bitDepth = "bit_depth"
-        case vertices, faces, bounds, joints, textureSize = "texture_size"
+        case vertices, faces, bounds, joints, bones, textureSize = "texture_size"
     }
     public init(index: Int, name: String, kind: Kind, mediaType: String, bytes: Int, sha256: String, href: String,
                 width: Int? = nil, height: Int? = nil, durationSeconds: Double? = nil, fps: Double? = nil, frames: Int? = nil,
                 sampleRate: Int? = nil, channels: Int? = nil, bitDepth: Int? = nil, value: JSONValue? = nil,
-                vertices: Int? = nil, faces: Int? = nil, bounds: MeshBounds? = nil, textureSize: Int? = nil, joints: Int? = nil) {
+                vertices: Int? = nil, faces: Int? = nil, bounds: MeshBounds? = nil, textureSize: Int? = nil, joints: Int? = nil,
+                bones: Int? = nil) {
         self.index = index; self.name = name; self.kind = kind; self.mediaType = mediaType; self.bytes = bytes
         self.sha256 = sha256; self.href = href; self.width = width; self.height = height
         self.durationSeconds = durationSeconds; self.fps = fps; self.frames = frames; self.sampleRate = sampleRate
         self.channels = channels; self.bitDepth = bitDepth; self.value = value
         self.vertices = vertices; self.faces = faces; self.bounds = bounds; self.textureSize = textureSize; self.joints = joints
+        self.bones = bones
     }
 
     /// Whether a video output carries an audio track (§10.1).
     public var hasAudioTrack: Bool { kind == .video && sampleRate != nil }
     /// Whether this is a 3D asset (RFC 0007).
     public var isMesh: Bool { kind == .mesh }
+    /// Whether this is a humanoid motion (RFC 0016).
+    public var isMotion: Bool { kind == .motion }
 }
 
 /// A mesh's axis-aligned bounding box in scene space, in metres (§10.1, RFC 0007).

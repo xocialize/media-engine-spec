@@ -50,12 +50,13 @@ public enum ProfileRules {
     /// range that schema gives its numbers (a number out of a schema's range is otherwise 422 `out_of_limits`): Mesh's
     /// `subject_box` (§2, RFC 0009), which is malformed, not over a limit, when it leaves the image or has no area, and
     /// Image's `subject` on `matte` (§3.3, RFC 0011), malformed the same ways, or with both forms, or with no include
-    /// point.
+    /// point; and Motion's span and `subject` (§3.1, RFC 0016).
     public static func validateStructure(_ request: JobRequest, descriptor: Descriptor) throws {
         if descriptor.profile == ImageProfile.id, descriptor.operation == ImageProfile.matte,
            let subject = request.params?[ImageProfile.Param.subject], let problem = ImageSubject.problem(subject) {
             throw MESError(.invalidRequest, problem, param: ImageProfile.Param.subject)
         }
+        if descriptor.profile == MotionProfile.id { try MotionProfileRules.validateStructure(request) }
         guard descriptor.profile == MeshProfile.id, descriptor.operation == MeshProfileRules.generatePart,
               let box = request.params?[MeshProfile.Param.subjectBox], let problem = SubjectBox.problem(box) else { return }
         throw MESError(.invalidRequest, problem, param: MeshProfile.Param.subjectBox)
@@ -68,6 +69,7 @@ public enum ProfileRules {
         case ImageProfile.id: ImageProfileRules.requirements(request, descriptor: descriptor)
         case VideoProfile.id: VideoProfileRules.requirements(request, descriptor: descriptor)
         case MeshProfile.id: MeshProfileRules.requirements(request, descriptor: descriptor)
+        case MotionProfile.id: MotionProfileRules.requirements(request, descriptor: descriptor)
         default: []
         }
     }
@@ -869,5 +871,92 @@ public enum MeshProfileRules {
                                     param: MeshProfile.Input.image))
         }
         return (out, warnings)
+    }
+}
+
+/// The Motion profile's rules (spec/profiles/motion.md, RFC 0016): request structure (400s), gates and limits per offer (§4),
+/// the span an engine reads, and what the kit does to every result: facts read from the clip (§1.7).
+public enum MotionProfileRules {
+    typealias P = MotionProfile.Param
+    typealias K = MotionProfile.SupportsKey
+
+    /// §3.1: a span runs forwards from the video's start or later, and a subject is a point of the picture, at a moment
+    /// inside the span the request gives. Checked ahead of the params schema, so each is 400 `invalid_request`.
+    static func validateStructure(_ request: JobRequest) throws {
+        let params = request.params ?? [:]
+        let start = params[P.start]?.numberValue, end = params[P.end]?.numberValue
+        if let start, start < 0 { throw MESError(.invalidRequest, "start_s is before the video starts.", param: P.start) }
+        if let end, end <= start ?? 0 { throw MESError(.invalidRequest, "end_s (\(end)) must be above start_s (\(start ?? 0)).", param: P.end) }
+        guard let subject = params[P.subject] else { return }
+        if let problem = MotionSubject.problem(subject) { throw MESError(.invalidRequest, problem, param: P.subject) }
+        if let at = MotionSubject(subject)?.timeSeconds, at < start ?? 0 || at > end ?? .infinity {
+            throw MESError(.invalidRequest, "subject's time_s (\(at)) is outside the span the request asks for.", param: P.subject)
+        }
+    }
+
+    /// Structural rules beyond the params schema (the kit runs them ahead of it too).
+    public static func validate(_ request: JobRequest, descriptor: Descriptor) throws { try validateStructure(request) }
+
+    public static func requirements(_ request: JobRequest, descriptor: Descriptor) -> [OfferRequirement] {
+        let params = request.params ?? [:]
+        var out: [OfferRequirement] = []
+        if params[P.subject] != nil { out.append(.flag(K.subject, param: P.subject, what: "a subject to follow (it picks the person itself)")) }
+        if let camera = params[P.camera]?.stringValue {
+            out.append(.listed(K.camera, camera, absent: [MotionProfile.Camera.still], param: P.camera, what: "a \(camera) camera"))
+        }
+        if params[P.fov] != nil { out.append(.flag(K.fov, param: P.fov, what: "a field of view")) }
+        // A span given at both ends has a length before the video is read; the others wait for `span`.
+        if let end = params[P.end]?.numberValue {
+            let seconds = end - (params[P.start]?.numberValue ?? 0)
+            out.append(.limit(MotionProfile.maxDuration, seconds, param: P.end, what: "a span of \(said(seconds)) s"))
+        }
+        return out
+    }
+
+    static func said(_ seconds: Double) -> String { String(format: seconds == seconds.rounded() ? "%.0f" : "%.2f", seconds) }
+
+    /// The span to read from a video `videoSeconds` long (§3.1), for engines: the request's, or the whole video. Throws 422
+    /// `out_of_limits` for one that reaches past the video's end (by more than a frame, `tolerance`) or is longer than the
+    /// offer's `max_duration_s`, and for a subject's moment past the end. It is never shortened to fit.
+    public static func span(_ params: [String: JSONValue], videoSeconds: Double, model: ModelOffer, descriptor: Descriptor,
+                            tolerance: Double = 0.05) throws -> MotionSpan {
+        let start = params[P.start]?.numberValue ?? 0, end = params[P.end]?.numberValue ?? videoSeconds
+        let length = "the video is \(said(videoSeconds)) s long"
+        guard start < videoSeconds else { throw MESError(.outOfLimits, "start_s is \(said(start)); \(length).", param: P.start) }
+        guard end <= videoSeconds + tolerance else { throw MESError(.outOfLimits, "end_s is \(said(end)); \(length).", param: P.end) }
+        if let at = MotionSubject(params[P.subject])?.timeSeconds, at > videoSeconds + tolerance {
+            throw MESError(.outOfLimits, "subject's time_s is \(said(at)); \(length).", param: P.subject)
+        }
+        let span = MotionSpan(start: start, end: min(end, videoSeconds))
+        if let most = model.limits?.value(MotionProfile.maxDuration) ?? descriptor.limits?.value(MotionProfile.maxDuration), span.seconds > most + 0.001 {
+            throw MESError(.outOfLimits, "\(model.title) reads at most \(said(most)) s in one go, and this is \(said(span.seconds)) s. Send a shorter span with start_s and end_s.",
+                           param: params[P.end] != nil ? P.end : MotionProfile.Input.video)
+        }
+        return span
+    }
+
+    /// The refusal for a span without anybody in it, or without anybody where `subject` points (§3.1).
+    public static func personNotFound(atSubject: Bool = false) -> MESError {
+        MESError(.inputInvalid, atSubject ? "There is nobody at that point of the video. Point at the person to follow, at a moment they are in view."
+                     : "There is no person in the video. Send one with the whole body in view.",
+                 reason: MotionProfile.Reason.personNotFound, param: atSubject ? P.subject : MotionProfile.Input.video)
+    }
+
+    /// What the kit does to a Motion job's outputs before serving them: reads each motion's facts from its file (§1.7), and
+    /// warns `person_lost` when the engine reported gaps in `effective.lost` and didn't warn (§3.1).
+    public static func finish(_ outputs: [ProducedOutput], effective: [String: JSONValue]) throws -> ([ProducedOutput], [Warning]) {
+        var out = outputs
+        for i in out.indices where out[i].kind == .motion {
+            guard let file = out[i].file else { continue }
+            let facts: MotionFile.Facts
+            do { facts = try MotionFile(data: Data(contentsOf: file)).facts() } catch {
+                throw MESError(.engineError, "The engine's motion output '\(out[i].name)' isn't a readable VRM Animation: \(error).")
+            }
+            out[i].durationSeconds = facts.durationSeconds; out[i].fps = facts.fps; out[i].frames = facts.frames; out[i].bones = facts.bones
+        }
+        guard let lost = MotionSpan.list(effective[MotionProfile.Effective.lost]), !lost.isEmpty else { return (out, []) }
+        let gaps = lost.prefix(3).map { "\(said($0.start)) to \(said($0.end)) s" }.joined(separator: ", ") + (lost.count > 3 ? " and \(lost.count - 3) more" : "")
+        return (out, [Warning(code: MotionProfile.WarningCode.personLost, message: "The person was out of sight from \(gaps); the motion there is a guess.",
+                              param: MotionProfile.Input.video)])
     }
 }

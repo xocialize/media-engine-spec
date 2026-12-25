@@ -1,0 +1,145 @@
+{
+  "id": "job_01JM01",
+  "operation": "motion.capture",
+  "state": "holding",
+  "outcome": "succeeded",
+  "plan": {
+    "model": {
+      "id": "demo-motion",
+      "title": "Demo motion reader",
+      "license": {
+        "spdx": "Apache-2.0",
+        "commercial_use": true,
+        "terms_url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    "effective": {
+      "quality": "standard",
+      "start_s": 0,
+      "end_s": 0.2,
+      "camera": "still",
+      "fov_x_deg": 53.1
+    }
+  },
+  "progress": {
+    "stage": "finishing",
+    "phase": "export",
+    "step": 1,
+    "steps": 1
+  },
+  "warnings": [],
+  "result": {
+    "outputs": [
+      {
+        "index": 0,
+        "name": "motion",
+        "kind": "motion",
+        "media_type": "model/gltf-binary",
+        "bytes": 12008,
+        "sha256": "0f94fa2da4e9e3674834b2af4823006f0cd27e4eee86985641968f66589cdaa5",
+        "href": "/mes/v0/jobs/job_01JM01/outputs/0",
+        "duration_s": 0.2,
+        "fps": 30,
+        "frames": 6,
+        "bones": 22
+      },
+      {
+        "index": 1,
+        "name": "contacts",
+        "kind": "data",
+        "media_type": "application/json",
+        "bytes": 233,
+        "sha256": "0eaefe3936a79ee5d9ef0acf0a479b99ba4104a9e9646ffb212c7f00e407bc4b",
+        "href": "/mes/v0/jobs/job_01JM01/outputs/1",
+        "value": {
+          "fps": 30,
+          "frames": 6,
+          "bones": [
+            "leftFoot",
+            "leftToes",
+            "rightFoot",
+            "rightToes"
+          ],
+          "still": [
+            [
+              0.98,
+              0.99,
+              0.97,
+              0.98
+            ],
+            [
+              0.98,
+              0.99,
+              0.95,
+              0.97
+            ],
+            [
+              0.97,
+              0.99,
+              0.61,
+              0.82
+            ],
+            [
+              0.97,
+              0.99,
+              0.12,
+              0.34
+            ],
+            [
+              0.98,
+              0.99,
+              0.03,
+              0.05
+            ],
+            [
+              0.98,
+              0.99,
+              0.02,
+              0.02
+            ]
+          ]
+        }
+      }
+    ],
+    "effective": {
+      "quality": "standard",
+      "start_s": 0,
+      "end_s": 0.2,
+      "camera": "still",
+      "fov_x_deg": 53.1
+    },
+    "provenance": {
+      "engine": {
+        "id": "eng_gaea01",
+        "name": "Studio Gaea",
+        "implementation": "gaea",
+        "version": "1.18.0"
+      },
+      "operation": "motion.capture",
+      "profile_version": "0.1",
+      "model": {
+        "id": "demo-motion",
+        "title": "Demo motion reader",
+        "license": {
+          "spdx": "Apache-2.0",
+          "commercial_use": true,
+          "terms_url": "https://www.apache.org/licenses/LICENSE-2.0"
+        },
+        "revision": "0.1.0",
+        "quant": "fp16"
+      },
+      "timings": {
+        "received_at": "2026-12-25T18:00:00Z",
+        "queue_ms": 2,
+        "prepare_ms": 1400,
+        "run_ms": 900
+      }
+    }
+  },
+  "retention": {
+    "outputs_expire_at": "2026-12-25T19:01:03Z",
+    "record_expires_at": "2026-12-26T18:01:03Z"
+  },
+  "created_at": "2026-12-25T18:00:00Z",
+  "updated_at": "2026-12-25T18:01:03Z"
+}

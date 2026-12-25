@@ -36,6 +36,7 @@ extension OperationFormModel {
     public func shows(_ field: FormField) -> Bool {
         if descriptor.profile == MeshProfile.id { return meshShows(field) }
         if descriptor.profile == ImageProfile.id { return imageShows(field) }
+        if descriptor.profile == MotionProfile.id { return motionShows(field) }
         guard descriptor.operation == "audio.separate", values[field.name] == nil else { return true }
         switch field.name {
         case AP.describe: return anyOffer(AK.describedTarget)
@@ -47,6 +48,7 @@ extension OperationFormModel {
     /// A top-level field as the request's offers take it. Fields of other profiles, and other fields, are unchanged.
     public func narrowed(_ field: FormField) -> FormField {
         if descriptor.profile == MeshProfile.id { return meshNarrowed(field) }
+        if descriptor.profile == MotionProfile.id { return motionNarrowed(field) }
         guard descriptor.profile == AudioProfile.id else { return field }
         var f = field
         switch (descriptor.operation, field.name, field.widget) {

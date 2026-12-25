@@ -1,0 +1,118 @@
+{
+  "id": "job_01JM02",
+  "operation": "motion.capture",
+  "state": "holding",
+  "outcome": "succeeded",
+  "plan": {
+    "model": {
+      "id": "demo-motion",
+      "title": "Demo motion reader",
+      "license": {
+        "spdx": "Apache-2.0",
+        "commercial_use": true,
+        "terms_url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    "effective": {
+      "quality": "standard",
+      "start_s": 4,
+      "end_s": 12.5,
+      "camera": "free",
+      "fov_x_deg": 48,
+      "subject": {
+        "time_s": 6,
+        "x": 0.31,
+        "y": 0.52
+      }
+    }
+  },
+  "progress": {
+    "stage": "finishing",
+    "phase": "export",
+    "step": 1,
+    "steps": 1
+  },
+  "warnings": [
+    {
+      "code": "person_lost",
+      "message": "The person was out of sight from 7.2 to 7.9 s; the motion there is a guess."
+    }
+  ],
+  "result": {
+    "outputs": [
+      {
+        "index": 0,
+        "name": "motion",
+        "kind": "motion",
+        "media_type": "model/gltf-binary",
+        "bytes": 103640,
+        "sha256": "4bf28001ecd0bf105e87a029e43d7f01520bd5b4f9120816d0d7053fc8b6bf78",
+        "href": "/mes/v0/jobs/job_01JM02/outputs/0",
+        "duration_s": 8.5,
+        "fps": 30,
+        "frames": 255,
+        "bones": 22
+      },
+      {
+        "index": 1,
+        "name": "contacts",
+        "kind": "data",
+        "media_type": "application/json",
+        "bytes": 9411,
+        "sha256": "5aa661eeedaa08fbbee5737dc5d3f7740352ff9eea795a4640a6def0a2591d58",
+        "href": "/mes/v0/jobs/job_01JM02/outputs/1"
+      }
+    ],
+    "effective": {
+      "quality": "standard",
+      "start_s": 4,
+      "end_s": 12.5,
+      "camera": "free",
+      "fov_x_deg": 48,
+      "subject": {
+        "time_s": 6,
+        "x": 0.31,
+        "y": 0.52
+      },
+      "lost": [
+        {
+          "start_s": 7.2,
+          "end_s": 7.9
+        }
+      ]
+    },
+    "provenance": {
+      "engine": {
+        "id": "eng_gaea01",
+        "name": "Studio Gaea",
+        "implementation": "gaea",
+        "version": "1.18.0"
+      },
+      "operation": "motion.capture",
+      "profile_version": "0.1",
+      "model": {
+        "id": "demo-motion",
+        "title": "Demo motion reader",
+        "license": {
+          "spdx": "Apache-2.0",
+          "commercial_use": true,
+          "terms_url": "https://www.apache.org/licenses/LICENSE-2.0"
+        },
+        "revision": "0.1.0",
+        "quant": "fp16"
+      },
+      "timings": {
+        "received_at": "2026-12-25T18:00:00Z",
+        "queue_ms": 2,
+        "prepare_ms": 1400,
+        "run_ms": 15300
+      }
+    }
+  },
+  "retention": {
+    "outputs_expire_at": "2026-12-25T19:01:03Z",
+    "record_expires_at": "2026-12-26T18:01:03Z"
+  },
+  "created_at": "2026-12-25T18:00:00Z",
+  "updated_at": "2026-12-25T18:01:03Z"
+}

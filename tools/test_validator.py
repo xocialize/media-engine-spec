@@ -204,6 +204,19 @@ CASES = [
      setp(["operations", 0, "models", 3, "supports", "watermark"], "AudioSeal v2"), "a watermark that isn't a lowercase scheme id"),
     ("operations-audio-separate.json", "base/operations-list.schema.json",
      setp(["operations", 0, "models", 3, "supports", "watermark"], True), "a watermark that isn't a string"),
+    # RFC 0016 (v0.21.0): the motion kind, its facts, and the Motion profile's requests
+    ("job-holding-motion-capture.json", "base/job.schema.json", delp(["result", "outputs", 0, "bones"]), "a motion output without bones"),
+    ("job-holding-motion-capture.json", "base/job.schema.json", delp(["result", "outputs", 0, "fps"]), "a motion output without fps"),
+    ("job-holding-motion-capture.json", "base/job.schema.json", setp(["result", "outputs", 0, "bones"], 0), "a motion of no bones"),
+    ("job-request-motion-capture.json", "profiles/motion/job-request.schema.json", delp(["inputs", "video"]), "capture without its video"),
+    ("job-request-motion-capture.json", "profiles/motion/job-request.schema.json", setp(["inputs", "image"], {"upload": "upl_1"}),
+     "an input motion.capture doesn't define"),
+    ("job-request-motion-span.json", "profiles/motion/job-request.schema.json", setp(["params", "seed"], 4), "a seed on motion.capture"),
+    ("job-request-motion-span.json", "profiles/motion/job-request.schema.json", setp(["params", "subject", "x"], 1.3), "a subject outside the picture"),
+    ("job-request-motion-span.json", "profiles/motion/job-request.schema.json", delp(["params", "subject", "y"]), "a subject without its height"),
+    ("job-request-motion-span.json", "profiles/motion/job-request.schema.json", setp(["params", "camera"], "handheld"), "an unregistered camera"),
+    ("job-request-motion-span.json", "profiles/motion/job-request.schema.json", setp(["params", "fov_x_deg"], 180), "a field of view of 180 degrees"),
+    ("job-request-motion-span.json", "profiles/motion/job-request.schema.json", setp(["params", "end_s"], 0), "a span that ends at 0"),
 ]
 
 
@@ -339,6 +352,24 @@ def main():
                      "a matte offer that takes a subject on a descriptor without the parameter"),
         example_case("operations-image-locate-matte.json", setp(["operations", 0, "models", 0, "supports"], {"subject": ["box"]}), "matte's",
                      "supports.subject on an operation that isn't matte"),
+        # RFC 0016: the Motion profile
+        example_case("job-request-motion-span.json", setp(["params", "end_s"], 4), "above start_s", "a span that doesn't run forwards"),
+        example_case("job-request-motion-span.json", setp(["params", "subject", "time_s"], 2), "outside the span", "a subject before the span"),
+        example_case("job-holding-motion-lost.json", setp(["warnings"], []), "go together", "effective.lost without person_lost"),
+        example_case("job-holding-motion-lost.json", delp(["result", "effective", "lost"]), "go together", "person_lost without effective.lost"),
+        example_case("job-holding-motion-lost.json", setp(["result", "effective", "lost", 0, "end_s"], 13), "outside the span", "a gap past the span's end"),
+        example_case("job-holding-motion-lost.json", setp(["result", "outputs", 0, "duration_s"], 9), "frames / fps", "a duration that isn't frames / fps"),
+        example_case("job-holding-motion-lost.json", lambda d: d["result"]["outputs"][0].update(frames=120, duration_s=4), "the span", "a clip shorter than its span"),
+        example_case("job-holding-motion-capture.json", lambda d: d["result"]["outputs"][1]["value"]["still"].pop(), "a row for each frame", "contacts with a frame missing"),
+        example_case("job-holding-motion-capture.json", setp(["result", "outputs", 1, "value", "bones", 0], "J_Bip_L_Foot"), "$.value", "contacts on a bone VRM doesn't name"),
+        example_case("job-holding-motion-capture.json", delp(["result", "effective", "camera"]), "camera", "a capture result that doesn't report its camera"),
+        example_case("job-failed-motion-nobody.json", setp(["error", "code"], "engine_error"), "person_not_found", "person_not_found with another code"),
+        example_case("operations-motion.json", lambda d: d["operations"][0]["outputs"].pop(1), "exactly when", "an offer with contacts on a descriptor without them"),
+        example_case("operations-motion.json", setp(["operations", 0, "outputs", 1, "min"], 1), "min", "contacts required when an offer doesn't make them"),
+        example_case("operations-motion.json", lambda d: d["operations"][0]["params"]["properties"].pop("subject"), "subject", "an offer that takes a subject on a descriptor without one"),
+        example_case("operations-motion.json", setp(["operations", 0, "models", 1, "supports", "fingers"], "yes"), "supports", "supports.fingers that isn't a boolean"),
+        example_case("operations-motion.json", lambda d: d["operations"][0]["outputs"].pop(0), "'motion' missing", "a capture descriptor without its motion"),
+        example_case("operations-motion.json", setp(["operations", 0, "models", 0, "limits", "max_seconds"], 60), "limits", "a limit the profile doesn't define"),
     ]
     failed = [r for r in results if not r[1]]
     for why, rejected, errs in results:

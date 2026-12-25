@@ -28,7 +28,7 @@ import PackageDescription
 //                  engine.
 //   MESConformance the conformance suite (BASE-nnn, IMAGE-nnn, AUDIO-nnn, VIDEO-nnn, MESH-nnn) and `mes-conformance`,
 //                  its CLI.
-//   MockEngineCore the Image, Audio, Video and Mesh profiles' operations with synthetic, rule-abiding results
+//   MockEngineCore the Image, Audio, Video, Mesh and Motion profiles' operations with synthetic, rule-abiding results
 //                  (CoreGraphics, AVFoundation), and `Clips`, which writes and reads MP4.
 //   MockEngine     `mes-mock-engine`, the executable.
 //   MESCLI         `mes`, the command-line client on MESClientKit.
@@ -77,7 +77,8 @@ let package = Package(
             resources: [.copy("Resources/image-operations.json"), .copy("Resources/image-vocabulary.json"),
                         .copy("Resources/audio-operations.json"), .copy("Resources/audio-vocabulary.json"),
                         .copy("Resources/video-operations.json"), .copy("Resources/video-vocabulary.json"),
-                        .copy("Resources/mesh-operations.json"), .copy("Resources/mesh-vocabulary.json")]
+                        .copy("Resources/mesh-operations.json"), .copy("Resources/mesh-vocabulary.json"),
+                        .copy("Resources/motion-operations.json"), .copy("Resources/motion-vocabulary.json")]
         ),
         .target(name: "MESEngineCore", dependencies: ["MESCore"]),
         .target(

@@ -36,6 +36,8 @@ public final class Probe: @unchecked Sendable {
     public internal(set) var meshFixture: Data?
     /// The body fixture (`Fixtures.body()`, a small VRM 1.0 figure), made at connect when `mesh.generate_part` is offered.
     public internal(set) var bodyFixture: Data?
+    /// The person fixture (`Fixtures.person()`, somebody drawn waving), made at connect when the Motion profile is offered.
+    public internal(set) var personFixture: Data?
 
     public struct Options: Sendable {
         /// Observe output expiry (BASE-071) when the engine's outputs TTL is at most this many seconds.
@@ -84,6 +86,7 @@ public final class Probe: @unchecked Sendable {
         if probe.operations.contains(where: { $0.inputs.contains { $0.kind == .video } }) { probe.clip = try await Fixtures.mp4() }
         if probe.operations.contains(where: { $0.inputs.contains { $0.kind == .mesh } }) { probe.meshFixture = try Fixtures.glb() }
         if probe.descriptor(Probe.generatePart) != nil { probe.bodyFixture = try Fixtures.body() }
+        if probe.operations.contains(where: { $0.profile == MotionProfile.id }) { probe.personFixture = try await Fixtures.person() }
         return probe
     }
 
@@ -97,7 +100,7 @@ public final class Probe: @unchecked Sendable {
 
     /// A minimal valid request for `d`: text for every text input (an Audio or Video operation's required ones only, and
     /// never describe's question),
-    /// the fixture image, mask, audio or video clip for required media inputs, the parameters its profile requires, and
+    /// the fixture image, mask, audio or video clip (for a Motion operation, a drawn person waving) for required media inputs, the parameters its profile requires, and
     /// the acceptance of every licence its users must accept (Base §10.2 rule 4). Nil when it needs something the suite
     /// can't make (a required data input). A part (Mesh §3.3) gets the cut-out ball, which every offer takes, the body
     /// fixture, and the ball's box where an offer the engine may choose takes one. `audio.separate` gets a description
@@ -118,7 +121,7 @@ public final class Probe: @unchecked Sendable {
             case .image where spec.required: inputs[spec.name] = .one(.inline(mediaType: "image/png", data: image))
             case .mask where spec.required: inputs[spec.name] = .one(.inline(mediaType: "image/png", data: mask))
             case .video where spec.required:
-                guard let clip else { return nil }
+                guard let clip = d.profile == MotionProfile.id ? personFixture : clip else { return nil }
                 inputs[spec.name] = .one(.inline(mediaType: "video/mp4", data: clip))
             case .mesh where spec.required:
                 guard let fixture = part && spec.name == MeshProfile.Input.body ? bodyFixture : meshFixture else { return nil }
@@ -128,6 +131,7 @@ public final class Probe: @unchecked Sendable {
         }
         var params: [String: JSONValue]?
         if d.operation == "video.upscale" { params = [VideoProfile.Param.content: "live_action"] }
+        if d.profile == MotionProfile.id { params = MotionTests.fitting(d.models.filter { $0.namedOnly != true }, d) }
         if d.operation == "video.retake" { params = [VideoProfile.Param.start: 0.25, VideoProfile.Param.end: 0.5] }
         if part, d.models.contains(where: { $0.namedOnly != true && $0.supports(MeshProfile.SupportsKey.subjectBox) != nil }) {
             params = [MeshProfile.Param.subjectBox: Fixtures.ballBox.json]
@@ -273,6 +277,8 @@ public struct ConformanceReport: Codable, Sendable {
     public var conformsToVideo: Bool? { conforms("VIDEO") }
     /// Mesh 0.1 conformance for the operations offered.
     public var conformsToMesh: Bool? { conforms("MESH") }
+    /// Motion 0.1 conformance for the operations offered.
+    public var conformsToMotion: Bool? { conforms("MOTION") }
 
     func conforms(_ prefix: String) -> Bool? {
         let tests = results.filter { $0.id.hasPrefix(prefix) }
@@ -287,6 +293,7 @@ public struct ConformanceReport: Codable, Sendable {
             + (conformsToAudio.map { ", Audio 0.1: \($0 ? "conforms" : "does not conform")" } ?? "")
             + (conformsToVideo.map { ", Video 0.1: \($0 ? "conforms" : "does not conform")" } ?? "")
             + (conformsToMesh.map { ", Mesh 0.1: \($0 ? "conforms" : "does not conform")" } ?? "")
+            + (conformsToMotion.map { ", Motion 0.1: \($0 ? "conforms" : "does not conform")" } ?? "")
     }
 }
 
@@ -341,6 +348,7 @@ extension ConformanceReport {
         if let audio = conformsToAudio { lines.append("| **Audio 0.1** | \(audio ? "✅ conforms for the operations offered" : "❌ does not conform") |") }
         if let video = conformsToVideo { lines.append("| **Video 0.1** | \(video ? "✅ conforms for the operations offered" : "❌ does not conform") |") }
         if let mesh = conformsToMesh { lines.append("| **Mesh 0.1** | \(mesh ? "✅ conforms for the operations offered" : "❌ does not conform") |") }
+        if let motion = conformsToMotion { lines.append("| **Motion 0.1** | \(motion ? "✅ conforms for the operations offered" : "❌ does not conform") |") }
         lines += ["", "| Test | Checks | Spec | Result |", "|---|---|---|---|"]
         for r in results {
             let mark = switch r.status { case .pass: "✅ pass"; case .fail: "❌ **fail**"; case .skip: "➖ skip" }

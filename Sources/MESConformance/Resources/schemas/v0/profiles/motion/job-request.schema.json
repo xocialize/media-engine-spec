@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MES Motion 0.1 — POST {path}/jobs for a motion operation",
+  "description": "A Base JobRequest whose operation is a Motion 0.1 operation: the operation's inputs by name, its required inputs, and only vocabulary parameters (spec/profiles/motion.md §2, §3). That end_s is above start_s, and a subject's time_s inside the span, is checked by engines, not here. An engine's own descriptor narrows these further.",
+  "allOf": [
+    {
+      "$ref": "../../base/job-request.schema.json"
+    },
+    {
+      "properties": {
+        "operation": {
+          "enum": [
+            "motion.capture"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "motion.capture"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "required": [
+          "inputs"
+        ],
+        "properties": {
+          "inputs": {
+            "type": "object",
+            "required": [
+              "video"
+            ],
+            "propertyNames": {
+              "enum": [
+                "video"
+              ]
+            }
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "start_s": {
+                "$ref": "vocabulary.schema.json#/$defs/start_s"
+              },
+              "end_s": {
+                "$ref": "vocabulary.schema.json#/$defs/end_s"
+              },
+              "subject": {
+                "$ref": "vocabulary.schema.json#/$defs/subject"
+              },
+              "fov_x_deg": {
+                "$ref": "vocabulary.schema.json#/$defs/fov_x_deg"
+              },
+              "camera": {
+                "$ref": "vocabulary.schema.json#/$defs/camera"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

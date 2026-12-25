@@ -96,6 +96,12 @@ MANIFEST = {
     "job-request-describe-question.json": "base/job-request.schema.json",
     "job-holding-describe-question.json": "base/job.schema.json",
     "job-holding-mesh-generate-camera.json": "base/job.schema.json",
+    "operations-motion.json": "base/operations-list.schema.json",
+    "job-request-motion-capture.json": "profiles/motion/job-request.schema.json",
+    "job-request-motion-span.json": "profiles/motion/job-request.schema.json",
+    "job-holding-motion-capture.json": "base/job.schema.json",
+    "job-holding-motion-lost.json": "base/job.schema.json",
+    "job-failed-motion-nobody.json": "base/job.schema.json",
 }
 
 _cache = {}
@@ -239,7 +245,7 @@ def profile_checks():
     shapes; Audio and Video offers' supports and limits must have the profile's types (supports.schema.json)."""
     errs = []
     tables = {}
-    for profile in ("image", "audio", "video", "mesh"):
+    for profile in ("image", "audio", "video", "mesh", "motion"):
         ops_file = SCHEMAS / "profiles" / profile / "operations.json"
         ops = load(ops_file)
         errs += validate(ops, load(SCHEMAS / "profiles" / profile / "operations.schema.json"),
@@ -251,10 +257,10 @@ def profile_checks():
                 if def_name not in vocab:
                     errs.append(f"{profile}/operations.json {op}: vocabulary '{name}' has no definition '{def_name}'")
         tables[profile] = (ops_file, ops, vocab)
-    supports_files = {pr: SCHEMAS / "profiles" / pr / "supports.schema.json" for pr in ("audio", "video", "mesh")}
+    supports_files = {pr: SCHEMAS / "profiles" / pr / "supports.schema.json" for pr in ("audio", "video", "mesh", "motion")}
     image_supports_file = SCHEMAS / "profiles" / "image" / "supports.schema.json"
     image_vocab_file = SCHEMAS / "profiles" / "image" / "vocabulary.schema.json"
-    full_limits = ("video", "mesh")  # profiles whose limits schemas list Base's fields too
+    full_limits = ("video", "mesh", "motion")  # profiles whose limits schemas list Base's fields too
     for ex in sorted(EXAMPLES.glob("operations-*.json")):
         for d in load(ex)["operations"]:
             if d["profile"] not in tables:
@@ -279,7 +285,7 @@ def profile_checks():
                 errs += [f"{ex.name} {d['operation']}: output '{n}' isn't a registered stem" for n in outs if n not in spec["outputs"]]
             for name, out in spec["outputs"].items():
                 if name not in outs:
-                    if not out.get("stem"):
+                    if not out.get("stem") and out.get("required", True):
                         errs.append(f"{ex.name} {d['operation']}: output '{name}' missing")
                 elif "stream" in outs[name] and not out.get("streamable"):
                     errs.append(f"{ex.name} {d['operation']}: output '{name}' declares stream; the profile doesn't let it")
@@ -316,6 +322,8 @@ def profile_checks():
                             errs.append(f"{ex.name} {m['id']}: limits.{k} {v} is outside the operation's {bound}")
             if d["profile"] == "mesh":
                 errs += [f"{ex.name} {e}" for e in mesh_descriptor_checks(d)]
+            if d["profile"] == "motion":
+                errs += [f"{ex.name} {e}" for e in motion_descriptor_checks(d)]
             if d["profile"] == "image":
                 # Image §2.1: the profile's keys, typed, in one definition for every offer (RFC 0010, RFC 0011).
                 image_supports = load(image_supports_file)["$defs"]["offer_supports"]
@@ -335,13 +343,15 @@ def profile_checks():
                 errs += [f"{ex.name}: subject {e}" for e in
                          validate(subject, load(image_vocab_file)["$defs"]["subject"], image_vocab_file)]
                 errs += [f"{ex.name}: {e}" for e in subject_checks(subject)]
+        if doc.get("operation") == "motion.capture":
+            errs += [f"{ex.name}: {e}" for e in (motion_job_checks(doc) if "state" in doc else motion_request_checks(doc.get("params", {})))]
         if doc.get("operation") == "image.locate" and "state" in doc:
             errs += [f"{ex.name}: {e}" for e in locate_job_checks(doc)]
     for ex in sorted(EXAMPLES.glob("*.json")):
         doc = load(ex)
         err = doc.get("error") if isinstance(doc, dict) else None
         if isinstance(err, dict) and err.get("reason") in REASONS and REASONS[err["reason"]] != err.get("code"):
-            errs.append(f"{ex.name}: reason '{err['reason']}' isn't registered for code '{err.get('code')}' (Base §12, §18; Mesh §5)")
+            errs.append(f"{ex.name}: reason '{err['reason']}' isn't registered for code '{err.get('code')}' (Base §12, §18; Mesh §5; Motion §5)")
     for ex in sorted(EXAMPLES.glob("job-holding-*.json")):
         job = load(ex)
         profile = job["operation"].split(".")[0]
@@ -357,8 +367,8 @@ def profile_checks():
     return errs
 
 
-# Error reasons and the codes they refine (Base §10.3, §18; Mesh §5).
-REASONS = {"terms_not_accepted": "policy_unmet", "degenerate_result": "input_invalid"}
+# Error reasons and the codes they refine (Base §10.3, §18; Mesh §5; Motion §5).
+REASONS = {"terms_not_accepted": "policy_unmet", "degenerate_result": "input_invalid", "person_not_found": "input_invalid"}
 FLAT_RATIO = 0.08  # Mesh §1.8
 
 
@@ -414,6 +424,80 @@ def image_descriptor_checks(d):
         own = m.get("limits", {}).get("max_count")
         if d["operation"] == "image.locate" and most is not None and own is not None and own > most:
             errs.append(f"{m['id']}: limits.max_count {own} is above the descriptor's count maximum {most} (Image §3.4)")
+    return errs
+
+
+def motion_descriptor_checks(d):
+    """Motion §1.1: a motion is offered as a glTF binary. §3.1: the descriptor lists contacts exactly when an offer makes
+    them, optional when another doesn't. §4.1: an offer's gates need the parameter that uses them."""
+    errs = []
+    outs = {o["name"]: o for o in d["outputs"]}
+    types = outs.get("motion", {}).get("media_types")
+    if types and "model/gltf-binary" not in types:
+        errs.append(f"{d['operation']}: the motion output must offer model/gltf-binary (Motion §1.1)")
+    makes = [m.get("supports", {}).get("contacts", False) for m in d["models"]]
+    if any(makes) != ("contacts" in outs):
+        errs.append(f"{d['operation']}: contacts is listed exactly when an offer states supports.contacts (Motion §3.1)")
+    elif "contacts" in outs and not all(makes) and outs["contacts"].get("min", 0) > 0:
+        errs.append(f"{d['operation']}: contacts has min {outs['contacts']['min']}, and an offer doesn't make it (Motion §3.1)")
+    props = d["params"]["properties"]
+    for m in d["models"]:
+        sup = m.get("supports", {})
+        for key, param in (("subject", "subject"), ("fov", "fov_x_deg")):
+            if sup.get(key) and param not in props:
+                errs.append(f"{m['id']}: supports.{key} without a '{param}' parameter in the descriptor (Motion §4.1)")
+        cameras = props.get("camera", {}).get("enum")
+        if cameras is not None and not set(sup.get("camera", ["still"])) <= set(cameras):
+            errs.append(f"{m['id']}: supports.camera lists values the descriptor's 'camera' doesn't take (Motion §4.1)")
+    return errs
+
+
+def motion_request_checks(params):
+    """Motion §3.1: a span runs forwards, and a subject's moment is inside it. Outside the schemas' subset."""
+    errs = []
+    start, end, subject = params.get("start_s"), params.get("end_s"), params.get("subject")
+    if end is not None and end <= (start or 0):
+        errs.append(f"end_s {end} isn't above start_s {start or 0} (Motion §3.1)")
+    at = subject.get("time_s") if isinstance(subject, dict) else None
+    if at is not None and ((start is not None and at < start) or (end is not None and at > end)):
+        errs.append(f"subject.time_s {at} is outside the span (Motion §3.1)")
+    return errs
+
+
+def motion_job_checks(job):
+    """Motion results: the facts agree with each other (§1.7), the clip is as long as the span, effective says what was read,
+    and lost goes with person_lost (§3.1)."""
+    errs = []
+    result = job.get("result")
+    if not result:
+        return errs
+    eff = result.get("effective", {})
+    for name in ("start_s", "end_s", "camera"):
+        if name not in eff:
+            errs.append(f"effective doesn't report {name} (Motion §3.1)")
+    errs += motion_request_checks(eff)
+    motion = next((o for o in result["outputs"] if o["kind"] == "motion"), None)
+    if motion is None:
+        return errs + ["a capture result without its motion (Motion §3)"]
+    fps, frames = motion.get("fps", 0), motion.get("frames", 0)
+    if fps and abs(motion.get("duration_s", 0) - frames / fps) > 0.001:
+        errs.append(f"duration_s {motion.get('duration_s')} isn't frames / fps (Motion §1.7)")
+    if fps and "start_s" in eff and "end_s" in eff and abs(frames / fps - (eff["end_s"] - eff["start_s"])) > 2 / fps + 1e-6:
+        errs.append(f"the clip is {frames / fps:.3f} s, and the span {eff['end_s'] - eff['start_s']:.3f} s (Motion §1.6)")
+    contacts = next((o["value"] for o in result["outputs"] if o["name"] == "contacts" and "value" in o), None)
+    if contacts:
+        if contacts["fps"] != fps or contacts["frames"] != frames:
+            errs.append("contacts' fps and frames aren't the motion's (Motion §3.1)")
+        if len(contacts["still"]) != contacts["frames"] or any(len(row) != len(contacts["bones"]) for row in contacts["still"]):
+            errs.append("contacts.still needs a row for each frame and a number for each bone (Motion §3.1)")
+    lost, warned = eff.get("lost"), any(w["code"] == "person_lost" for w in job.get("warnings", []))
+    if (lost is not None) != warned:
+        errs.append("person_lost and effective.lost go together (Motion §3.1)")
+    before = eff.get("start_s", 0)
+    for gap in lost or []:
+        if gap["start_s"] < before or gap["end_s"] <= gap["start_s"] or gap["end_s"] > eff.get("end_s", gap["end_s"]):
+            errs.append(f"lost: {gap} is out of order, or outside the span (Motion §3.1)")
+        before = gap["end_s"]
     return errs
 
 

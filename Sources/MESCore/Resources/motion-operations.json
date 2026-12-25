@@ -1,0 +1,32 @@
+{
+  "profile": "motion",
+  "version": "0.1",
+  "operations": {
+    "motion.capture": {
+      "inputs": {
+        "video": {
+          "kind": "video",
+          "required": true
+        }
+      },
+      "outputs": {
+        "motion": {
+          "kind": "motion"
+        },
+        "contacts": {
+          "kind": "data",
+          "required": false,
+          "value_schema": "vocabulary.schema.json#/$defs/contacts"
+        }
+      },
+      "vocabulary": [
+        "start_s",
+        "end_s",
+        "subject",
+        "fov_x_deg",
+        "camera"
+      ],
+      "seeded": false
+    }
+  }
+}

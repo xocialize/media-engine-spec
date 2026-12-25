@@ -10,13 +10,13 @@ struct ConformanceCLI: AsyncParsableCommand {
         commandName: "mes-conformance",
         abstract: "The MES conformance suite: tests engines against Base 0.1 and their profiles, and clients against Base 0.1.",
         version: Catalogue.version,
-        subcommands: [EngineCommand.self, ClientCommand.self, ListCommand.self])
+        subcommands: [EngineCommand.self, ClientCommand.self, ListCommand.self, PersonCommand.self])
 }
 
 struct EngineCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "engine",
-        abstract: "Run the BASE, IMAGE, AUDIO and VIDEO tests against an engine, and write a JSON and Markdown report.",
+        abstract: "Run the BASE tests and those of the profiles offered against an engine, and write a JSON and Markdown report.",
         discussion: """
             Open-mode engines need only their URL. For a paired engine, either pair as part of the run (--pair, which \
             also tests pairing; the engine's operator approves), reuse a `mes pair` (--paired-state), or pass --token \
@@ -137,6 +137,12 @@ struct ClientCommand: AsyncParsableCommand {
         print("Report: \(directory.path)/client-report.md")
         if !report.conforms { throw ExitCode.failure }
     }
+}
+
+struct PersonCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(commandName: "person", abstract: "Write the Motion tests' video, somebody drawn from shapes waving, as an MP4.")
+    @Argument(help: "The file to write, e.g. wave.mp4") var file: String
+    func run() async throws { try await Fixtures.person().write(to: URL(fileURLWithPath: (file as NSString).expandingTildeInPath)) }
 }
 
 struct ListCommand: ParsableCommand {

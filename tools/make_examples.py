@@ -1410,6 +1410,99 @@ examples.update({
     },
 })
 
+# RFC 0016 (the Motion profile), v0.21.0. The offers are stand-ins, as image.locate's were.
+MOTION_ENGINE = {"id": "eng_gaea01", "name": "Studio Gaea", "implementation": "gaea", "version": "1.18.0"}
+CONTACT_BONES = ["leftFoot", "leftToes", "rightFoot", "rightToes"]
+
+
+def motion_job(n, effective, outputs, warnings=(), run_ms=61200):
+    model = {"id": "demo-motion", "title": "Demo motion reader", "license": APACHE}
+    return {
+        "id": f"job_01JM{n:02d}", "operation": "motion.capture", "state": "holding", "outcome": "succeeded",
+        "plan": {"model": model, "effective": {k: v for k, v in effective.items() if k != "lost"}},
+        "progress": {"stage": "finishing", "phase": "export", "step": 1, "steps": 1},
+        "warnings": list(warnings),
+        "result": {"outputs": outputs, "effective": effective,
+                   "provenance": {"engine": MOTION_ENGINE, "operation": "motion.capture", "profile_version": "0.1",
+                                  "model": {**model, "revision": "0.1.0", "quant": "fp16"},
+                                  "timings": {"received_at": "2026-12-25T18:00:00Z", "queue_ms": 2, "prepare_ms": 1400, "run_ms": run_ms}}},
+        "retention": {"outputs_expire_at": "2026-12-25T19:01:03Z", "record_expires_at": "2026-12-26T18:01:03Z"},
+        "created_at": "2026-12-25T18:00:00Z", "updated_at": "2026-12-25T18:01:03Z",
+    }
+
+
+def motion_out(n, frames, bones=22, fps=30):
+    return {"index": 0, "name": "motion", "kind": "motion", "media_type": "model/gltf-binary", "bytes": 4 * frames * (1 + 3 + 4 * bones) + 9800,
+            "sha256": H(f"motion-{n}"), "href": f"/mes/v0/jobs/job_01JM{n:02d}/outputs/0",
+            "duration_s": round(frames / fps, 4), "fps": fps, "frames": frames, "bones": bones}
+
+
+examples.update({
+    "operations-motion.json": {
+        "etag": "\"ops-" + H("ops-motion")[:12] + "\"",
+        "operations": [{
+            "operation": "motion.capture", "profile": "motion", "profile_version": "0.1", "title": "Video to motion",
+            "summary": "How a person in a video moves, as a clip any humanoid character can play.",
+            "inputs": [{"name": "video", "kind": "video", "required": True, "max": 1, "media_types": ["video/mp4", "video/quicktime"],
+                        "notes": "One person, whole body in view, filmed in one shot."}],
+            "params": {"type": "object", "additionalProperties": False, "properties": {
+                "start_s": {"type": "number", "minimum": 0, "x-mes-ui": {"label": "Start (s)", "group": "Span", "order": 0}},
+                "end_s": {"type": "number", "exclusiveMinimum": 0, "x-mes-ui": {"label": "End (s)", "group": "Span", "order": 1}},
+                "subject": {"type": "object", "additionalProperties": False, "required": ["x", "y"], "properties": {
+                    "time_s": {"type": "number", "minimum": 0}, "x": {"type": "number", "minimum": 0, "maximum": 1},
+                    "y": {"type": "number", "minimum": 0, "maximum": 1}},
+                    "x-mes-ui": {"label": "Who to follow", "help": "A point on the person. Leave empty for the largest person.", "advanced": True}},
+                "camera": {"enum": ["still", "free"], "x-mes-ui": {"label": "Camera", "widget": "picker", "advanced": True}},
+                "fov_x_deg": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 180,
+                              "x-mes-ui": {"label": "Field of view (degrees)", "advanced": True}}}},
+            "outputs": [{"name": "motion", "kind": "motion", "media_types": GLB, "min": 1, "max": 1},
+                        {"name": "contacts", "kind": "data", "media_types": ["application/json"], "min": 0, "max": 1}],
+            "limits": {"max_duration_s": 60},
+            "quality_tiers": ["standard"],
+            "models": [
+                {"id": "demo-motion", "title": "Demo motion reader", "license": APACHE, "memory_class": "medium", "speed_class": "standard",
+                 "quality_tiers": ["standard"], "default": True, "limits": {"max_duration_s": 60},
+                 "supports": {"subject": True, "camera": ["still", "free"], "fov": True, "contacts": True, "world_path": True, "cuts": True,
+                              "deterministic": True},
+                 "notes": "A stand-in. Reads the body without the fingers."},
+                {"id": "demo-mime", "title": "Demo mime", "license": APACHE, "memory_class": "small", "speed_class": "fast",
+                 "quality_tiers": ["standard"], "limits": {"max_duration_s": 10}, "supports": {"fingers": True},
+                 "notes": "A stand-in that reads hands too, but not the way through the room."},
+            ],
+            "remote": {"possible": False},
+        }],
+    },
+    "job-request-motion-capture.json": {"operation": "motion.capture", "inputs": {"video": {"upload": "upl_d4nce"}}},
+    "job-request-motion-span.json": {
+        "operation": "motion.capture", "inputs": {"video": {"asset": "ast_r3hearsal"}}, "model": "demo-motion",
+        "params": {"start_s": 4, "end_s": 12.5, "subject": {"time_s": 6, "x": 0.31, "y": 0.52}, "camera": "free", "fov_x_deg": 48},
+    },
+    "job-holding-motion-capture.json": motion_job(1, {"quality": "standard", "start_s": 0, "end_s": 0.2, "camera": "still", "fov_x_deg": 53.1}, [
+        motion_out(1, 6),
+        {"index": 1, "name": "contacts", "kind": "data", "media_type": "application/json", "bytes": 233, "sha256": H("contacts-1"),
+         "href": "/mes/v0/jobs/job_01JM01/outputs/1",
+         "value": {"fps": 30, "frames": 6, "bones": CONTACT_BONES,
+                   "still": [[0.98, 0.99, 0.97, 0.98], [0.98, 0.99, 0.95, 0.97], [0.97, 0.99, 0.61, 0.82], [0.97, 0.99, 0.12, 0.34],
+                             [0.98, 0.99, 0.03, 0.05], [0.98, 0.99, 0.02, 0.02]]}}], run_ms=900),
+    "job-holding-motion-lost.json": motion_job(
+        2, {"quality": "standard", "start_s": 4, "end_s": 12.5, "camera": "free", "fov_x_deg": 48, "subject": {"time_s": 6, "x": 0.31, "y": 0.52},
+            "lost": [{"start_s": 7.2, "end_s": 7.9}]},
+        [motion_out(2, 255),
+         {"index": 1, "name": "contacts", "kind": "data", "media_type": "application/json", "bytes": 9411, "sha256": H("contacts-2"),
+          "href": "/mes/v0/jobs/job_01JM02/outputs/1"}],
+        [{"code": "person_lost", "message": "The person was out of sight from 7.2 to 7.9 s; the motion there is a guess."}], run_ms=15300),
+    "job-failed-motion-nobody.json": {
+        "id": "job_01JM03", "operation": "motion.capture", "state": "holding", "outcome": "failed",
+        "plan": {"model": {"id": "demo-motion", "title": "Demo motion reader", "license": APACHE},
+                 "effective": {"quality": "standard", "start_s": 0, "end_s": 3, "camera": "still"}},
+        "warnings": [],
+        "error": {"code": "input_invalid", "reason": "person_not_found", "param": "video", "job": "job_01JM03",
+                  "message": "There is no person in the video. Send one with the whole body in view."},
+        "retention": {"record_expires_at": "2026-12-26T18:05:02Z"},
+        "created_at": "2026-12-25T18:05:00Z", "updated_at": "2026-12-25T18:05:02Z",
+    },
+})
+
 OUT.mkdir(parents=True, exist_ok=True)
 for name, value in examples.items():
     (OUT / name).write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n")

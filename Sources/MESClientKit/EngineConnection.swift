@@ -133,7 +133,7 @@ extension EngineConnection {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var files: [URL] = []
         for output in outputs {
-            let name = "\(job.id)-\(output.index).\(MediaType.fileExtension(output.mediaType))"
+            let name = "\(job.id)-\(output.index).\(MediaType.fileExtension(of: output))"
             files.append(try await download(job: job.id, output: output, to: directory.appendingPathComponent(name)))
         }
         return files
@@ -153,6 +153,16 @@ extension EngineConnection {
         return (meshFile, previewFile)
     }
 
+    /// Downloads a Motion job's clip and its contacts (Motion §3.1) into `directory`, named `<job>.vrma` and
+    /// `<job>-contacts.json`. Nil when the job has no motion output.
+    public func downloadMotion(_ job: Job, to directory: URL) async throws -> (motion: URL, contacts: URL?)? {
+        guard let result = job.result, let motion = result.motions.first else { return nil }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = try await download(job: job.id, output: motion, to: directory.appendingPathComponent("\(job.id).\(MediaType.fileExtension(of: motion))"))
+        guard let contacts = result.outputs.first(where: { $0.name == MotionProfile.Output.contacts }) else { return (file, nil) }
+        return (file, try await download(job: job.id, output: contacts, to: directory.appendingPathComponent("\(job.id)-contacts.json")))
+    }
+
     /// Downloads an Audio `separate` job's stems (§3.6) into `directory`, each named `<job>-<stem>.<ext>`, by stem.
     public func downloadStems(_ job: Job, to directory: URL) async throws -> [String: URL] {
         guard let result = job.result else { return [:] }
@@ -170,9 +180,9 @@ extension EngineConnection {
 public enum MediaType {
     /// The media type for a file's extension, spelled as the profiles list them (Audio §1.1: `audio/wav`, not the
     /// system's `audio/vnd.wave`; `audio/mp4`, not `audio/x-m4a`; Video §1.1: `video/mp4` for `.m4v` too; Mesh §3.3:
-    /// `model/gltf-binary` for a `.vrm`, which is a GLB the system has no type for).
+    /// `model/gltf-binary` for a `.vrm` and a `.vrma`, GLBs the system has no type for).
     public static func infer(_ file: URL) -> String {
-        if file.pathExtension.lowercased() == "vrm" { return MeshProfile.mediaType }
+        if ["vrm", MotionProfile.fileExtension].contains(file.pathExtension.lowercased()) { return MeshProfile.mediaType }
         let type = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         return profileSpellings[type] ?? type
     }
@@ -182,5 +192,10 @@ public enum MediaType {
 
     public static func fileExtension(_ mediaType: String) -> String {
         UTType(mimeType: mediaType)?.preferredFilenameExtension ?? "bin"
+    }
+
+    /// The extension to save an output with: a motion's is `.vrma` (Motion §1.1), whose media type is a mesh's.
+    public static func fileExtension(of output: Output) -> String {
+        output.isMotion ? MotionProfile.fileExtension : fileExtension(output.mediaType)
     }
 }

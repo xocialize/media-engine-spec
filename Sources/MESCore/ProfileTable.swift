@@ -1,9 +1,11 @@
 import Foundation
 
-/// One operation's normative requirements, from a profile's operations.json (Image, Audio, Video, Mesh).
+/// One operation's normative requirements, from a profile's operations.json (Image, Audio, Video, Mesh, Motion).
 public struct ProfileOperationSpec: Codable, Sendable, Equatable {
     public struct IO: Codable, Sendable, Equatable {
         public var kind: Kind
+        /// An input: whether a request must carry it. An output: false when a descriptor lists it only where an offer makes it
+        /// (Motion's `contacts`); absent, it is always listed.
         public var required: Bool?
         public var valueSchema: String?
         /// Audio: the output may stream (Base §6).

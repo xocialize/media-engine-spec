@@ -8,7 +8,7 @@
     "Version": { "type": "string", "pattern": "^\\d+\\.\\d+$" },
     "Sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
     "MediaType": { "type": "string", "pattern": "^[a-z]+/[a-z0-9.+-]+$" },
-    "Kind": { "enum": ["text", "image", "mask", "video", "audio", "data", "mesh"] },
+    "Kind": { "enum": ["text", "image", "mask", "video", "audio", "data", "mesh", "motion"] },
     "QualityTier": { "enum": ["draft", "standard", "best"] },
     "State": { "enum": ["received", "fetching", "waiting", "running", "holding", "purged"] },
     "Outcome": { "enum": ["succeeded", "failed", "cancelled", "expired"] },

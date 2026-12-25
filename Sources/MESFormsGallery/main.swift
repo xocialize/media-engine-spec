@@ -5,7 +5,7 @@ import MESFormsUI
 import MockEngineCore
 import SwiftUI
 
-// mes-forms-gallery: every mock descriptor's form, Image, Audio and Video (R0c exit: "a MESFormsUI preview renders every
+// mes-forms-gallery: every mock descriptor's form, Image, Audio, Video, Mesh and Motion (R0c exit: "a MESFormsUI preview renders every
 // mock descriptor"), with the mock's voice lists behind the `voice` widget.
 //
 //   mes-forms-gallery                     a window: operations on the left, the form, and the request it makes

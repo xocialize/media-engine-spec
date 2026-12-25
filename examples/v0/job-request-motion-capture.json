@@ -1,0 +1,8 @@
+{
+  "operation": "motion.capture",
+  "inputs": {
+    "video": {
+      "upload": "upl_d4nce"
+    }
+  }
+}

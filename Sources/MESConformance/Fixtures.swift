@@ -256,6 +256,17 @@ extension Fixtures {
         return try Data(contentsOf: url)
     }
 
+    /// Somebody drawn from shapes, waving one arm and then the other (Motion §6): 240×320, 36 frames at 24 fps, no audio.
+    public static func person() async throws -> Data { try await mp4(of: DrawnPeople.clip()) }
+
+    /// A clip as MP4.
+    static func mp4(of clip: Clip) async throws -> Data {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mes-conformance-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try await Clips.write(clip, to: url)
+        return try Data(contentsOf: url)
+    }
+
     /// The fixture as frames, for comparing an output's kept frames with it.
     public static func clip(frames: Int = 17, marked: Bool = false) -> Clip {
         let (w, h, fps) = (128, 96, 24.0)

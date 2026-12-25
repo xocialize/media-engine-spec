@@ -1,0 +1,20 @@
+{
+  "operation": "motion.capture",
+  "inputs": {
+    "video": {
+      "asset": "ast_r3hearsal"
+    }
+  },
+  "model": "demo-motion",
+  "params": {
+    "start_s": 4,
+    "end_s": 12.5,
+    "subject": {
+      "time_s": 6,
+      "x": 0.31,
+      "y": 0.52
+    },
+    "camera": "free",
+    "fov_x_deg": 48
+  }
+}

@@ -197,6 +197,8 @@ public final class OperationFormModel {
         for (key, message) in meshIssues where byField[key] == nil { byField[key] = message }
         // Image: a matte's subject against the request's offers (RFC 0011).
         for (key, message) in imageIssues where byField[key] == nil { byField[key] = message }
+        // Motion: the span, whom to follow, the lens and the camera against the request's offers (RFC 0016).
+        for (key, message) in motionIssues where byField[key] == nil { byField[key] = message }
         // A model whose terms bind its users runs only once this user accepted them (Base §10.3).
         if let license = pendingAcceptance {
             byField["model"] = "Accept \(license.spdx)'s terms to use \(effectiveModel?.title ?? "this model")."

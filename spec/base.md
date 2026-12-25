@@ -5,7 +5,7 @@
 | **Version** | 0.1 (draft) |
 | **Status** | Draft for review. While the major version is 0, a minor version may make breaking changes. |
 | **Date** | 2026-10-31 |
-| **Profiles** | [Image 0.1](profiles/image.md), [Audio 0.1](profiles/audio.md), [Video 0.1](profiles/video.md), [Mesh 0.1](profiles/mesh.md) |
+| **Profiles** | [Image 0.1](profiles/image.md), [Audio 0.1](profiles/audio.md), [Video 0.1](profiles/video.md), [Mesh 0.1](profiles/mesh.md), [Motion 0.1](profiles/motion.md) |
 | **Schemas** | [`schemas/v0/base/`](../schemas/v0/base/) |
 
 ## Abstract
@@ -214,7 +214,7 @@ A descriptor states:
 |---|---|
 | `operation`, `profile`, `profile_version` | What this is, e.g. `image.fill`, `image`, `0.1` |
 | `title`, `summary` | Human text for UIs |
-| `inputs` | Each named input: `kind` (`text`, `image`, `mask`, `video`, `audio`, `data`, `mesh`), `required`, `min`/`max` count, accepted `media_types`. A client treats a kind it doesn't know as `data`: a file to send or download |
+| `inputs` | Each named input: `kind` (`text`, `image`, `mask`, `video`, `audio`, `data`, `mesh`, `motion`), `required`, `min`/`max` count, accepted `media_types`. A client treats a kind it doesn't know as `data`: a file to send or download |
 | `params` | A JSON Schema (draft 2020-12) object for the parameters, with `x-mes-ui` hints on each property (§6.1) |
 | `outputs` | Each named output: `kind`, `media_types`, count range, and `stream?: {encodings}` for an output that can stream (§11) |
 | `limits` | E.g. `max_width`, `max_height`, `max_megapixels`, `max_duration_s`, and the limit fields the profile defines (`max_…`, `min_…`). The operation's limits are the most any offer allows (§6.4) |
@@ -524,7 +524,7 @@ In `holding`, `result` holds:
 
 | Field | Meaning |
 |---|---|
-| `outputs` | Each output: `index`, `name` (from the descriptor), `kind`, `media_type`, `bytes`, `sha256`, `href`, plus media facts: `width`, `height`, `duration_s`, `fps`, `frames`, `sample_rate`, `channels`, `bit_depth` as relevant. `frames` is a `video` output's frame count. On a `video` output, `sample_rate`, `channels` and `bit_depth` describe its audio track, and are present exactly when it has one. A `mesh` output reports `vertices` and `faces` (summed over its primitives), `bounds` (`{min, max}`, the axis-aligned box in scene space, in metres), `texture_size` (the largest texture's longest side, exactly when textured) and `joints` (exactly when skinned); the first three are REQUIRED ([RFC 0007](../rfcs/0007-mesh.md)). A `data` output MAY carry its JSON as `value` (≤ 64 KiB). |
+| `outputs` | Each output: `index`, `name` (from the descriptor), `kind`, `media_type`, `bytes`, `sha256`, `href`, plus media facts: `width`, `height`, `duration_s`, `fps`, `frames`, `sample_rate`, `channels`, `bit_depth` as relevant. `frames` is a `video` output's frame count. On a `video` output, `sample_rate`, `channels` and `bit_depth` describe its audio track, and are present exactly when it has one. A `mesh` output reports `vertices` and `faces` (summed over its primitives), `bounds` (`{min, max}`, the axis-aligned box in scene space, in metres), `texture_size` (the largest texture's longest side, exactly when textured) and `joints` (exactly when skinned); the first three are REQUIRED ([RFC 0007](../rfcs/0007-mesh.md)). A `motion` output reports `duration_s`, `fps`, `frames` (its key times) and `bones` (the humanoid bones with a rotation track), all REQUIRED ([RFC 0016](../rfcs/0016-motion.md)). A `data` output MAY carry its JSON as `value` (≤ 64 KiB). |
 | `effective` | The normalized parameters actually used, e.g. the chosen `quality`, a snapped `size`, the `seed`. Model-specific detail MAY appear under `effective.model_params`. |
 | `provenance` | `engine {id, name, implementation, version}`, `operation`, `profile_version`, `model {id, title, revision?, license, quant?, port_license?}`, `substituted_for? {id, title?}`, `adapters? [{id, title?, revision?, license, strength}]`, `helpers? [{id, title?, revision?, license, role, quant?, port_license?}]`, `voice? {id, title?, license?}` (§6.5), `remote_provider? {id, name, billed}`, `seed?`, `timings {received_at, started_at?, finished_at?, queue_ms?, prepare_ms?, run_ms?}`. `queue_ms` is receipt to start; `prepare_ms`, for a job that reported progress stage `preparing`, the time it spent there (downloading or loading its model); `run_ms` the rest of the run, so a first use's download never reads as run time |
 
@@ -729,7 +729,7 @@ Every error body is `{"error": {code, message, reason?, param?, job?, request_id
 
 A failed job carries the same object in `error`. Clients MUST treat unknown codes by their HTTP class. `reason` refines a
 code; Base registers `terms_not_accepted` for `policy_unmet` (§10.3), and profiles register their own (Mesh:
-`degenerate_result` for `input_invalid`).
+`degenerate_result` for `input_invalid`; Motion: `person_not_found` for `input_invalid`).
 
 ## 13. Retention guarantees
 
@@ -838,7 +838,7 @@ Test IDs are `BASE-nnn` (Base) and `<PROFILE>-nnn` (profiles). The catalogue is 
 | Registry | Values in 0.1 |
 |---|---|
 | Features | `uploads`, `grants`, `sse`, `websocket`, `mcp`, `previews`, `pairing`, `assets`, `streaming` |
-| Input / output kinds | `text`, `image`, `mask`, `video`, `audio`, `data`, `mesh` ([RFC 0007](../rfcs/0007-mesh.md)) |
+| Input / output kinds | `text`, `image`, `mask`, `video`, `audio`, `data`, `mesh` ([RFC 0007](../rfcs/0007-mesh.md)), `motion` ([RFC 0016](../rfcs/0016-motion.md)) |
 | Quality tiers | `draft`, `standard`, `best` |
 | States | `received`, `fetching`, `waiting`, `running`, `holding`, `purged` |
 | Outcomes | `succeeded`, `failed`, `cancelled`, `expired` |

@@ -54,6 +54,12 @@ let manifest: [(String, String, any (Codable & Sendable).Type)] = [
     ("job-holding-mesh-generate.json", "base/job.schema.json", Job.self),
     ("job-holding-mesh-rig.json", "base/job.schema.json", Job.self),
     ("job-failed-mesh-flat.json", "base/job.schema.json", Job.self),
+    ("operations-motion.json", "base/operations-list.schema.json", OperationsList.self),
+    ("job-request-motion-capture.json", "profiles/motion/job-request.schema.json", JobRequest.self),
+    ("job-request-motion-span.json", "profiles/motion/job-request.schema.json", JobRequest.self),
+    ("job-holding-motion-capture.json", "base/job.schema.json", Job.self),
+    ("job-holding-motion-lost.json", "base/job.schema.json", Job.self),
+    ("job-failed-motion-nobody.json", "base/job.schema.json", Job.self),
 ]
 
 func schema(_ target: String, loader: SchemaLoader) throws -> (JSONValue, URL, JSONValue) {

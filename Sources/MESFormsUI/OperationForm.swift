@@ -146,7 +146,8 @@ public struct MediaSlotPlaceholder: View {
     public var body: some View {
         HStack(spacing: Tokens.Space.s) {
             Image(systemName: spec.kind == .mask ? "circle.lefthalf.filled" : spec.kind == .data ? "curlybraces"
-                : spec.kind == .audio ? "waveform" : spec.kind == .video ? "film" : spec.kind == .mesh ? "cube" : "photo")
+                : spec.kind == .audio ? "waveform" : spec.kind == .video ? "film" : spec.kind == .mesh ? "cube"
+                : spec.kind == .motion ? "figure.walk" : "photo")
                 .foregroundStyle(Tokens.Color.secondaryLabel)
             VStack(alignment: .leading, spacing: 2) {
                 Text(FormSchema.label(spec.name))

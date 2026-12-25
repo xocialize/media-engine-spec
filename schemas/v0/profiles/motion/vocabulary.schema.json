@@ -1,0 +1,235 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MES Motion 0.1 — vocabulary (spec/profiles/motion.md §2)",
+  "description": "The parameter names and shapes Motion descriptors MUST use for these concepts. A descriptor MAY narrow them (a smaller enum, a tighter range).",
+  "$defs": {
+    "start_s": {
+      "type": "number",
+      "minimum": 0,
+      "description": "capture: where the span to read starts, in seconds of the video. Absent: its beginning."
+    },
+    "end_s": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "capture: where the span to read ends, in seconds of the video. Absent: its end. Above start_s."
+    },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y"
+      ],
+      "properties": {
+        "time_s": {
+          "type": "number",
+          "minimum": 0,
+          "description": "The moment of the video the point is on. Absent: the start of the span."
+        },
+        "x": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "y": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "description": "capture: a point on the person to follow, in shares of the upright picture from its top-left corner (§3.1). Absent: the engine picks. Gate: supports.subject."
+    },
+    "fov_x_deg": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 180,
+      "description": "capture: the horizontal field of view the video was filmed with, in degrees. Absent: the engine's own assumption. Gate: supports.fov."
+    },
+    "camera": {
+      "enum": [
+        "still",
+        "free"
+      ],
+      "description": "capture: whether the camera stands still or moves (§3.1). Absent: the offer's first. Gate: supports.camera."
+    },
+    "contacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fps",
+        "frames",
+        "bones",
+        "still"
+      ],
+      "description": "capture: the contacts output (§3.1). still[frame][i] says how sure the model is that bones[i] stays where it is until the next frame.",
+      "properties": {
+        "fps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "bones": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/humanoid_bone"
+          }
+        },
+        "still": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        }
+      }
+    },
+    "lost": {
+      "type": "array",
+      "minItems": 1,
+      "description": "capture: effective.lost, the stretches in which the person was lost, in seconds of the video (§3.1).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "start_s",
+          "end_s"
+        ],
+        "properties": {
+          "start_s": {
+            "type": "number",
+            "minimum": 0
+          },
+          "end_s": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      }
+    },
+    "required_bone": {
+      "enum": [
+        "hips",
+        "spine",
+        "head",
+        "leftUpperArm",
+        "leftLowerArm",
+        "leftHand",
+        "leftUpperLeg",
+        "leftLowerLeg",
+        "leftFoot",
+        "rightUpperArm",
+        "rightLowerArm",
+        "rightHand",
+        "rightUpperLeg",
+        "rightLowerLeg",
+        "rightFoot"
+      ],
+      "description": "The bones every motion has a rotation track for (§1.2): VRM 1.0's required humanoid bones."
+    },
+    "finger_bone": {
+      "enum": [
+        "leftThumbMetacarpal",
+        "leftThumbProximal",
+        "leftThumbDistal",
+        "leftIndexProximal",
+        "leftIndexIntermediate",
+        "leftIndexDistal",
+        "leftMiddleProximal",
+        "leftMiddleIntermediate",
+        "leftMiddleDistal",
+        "leftRingProximal",
+        "leftRingIntermediate",
+        "leftRingDistal",
+        "leftLittleProximal",
+        "leftLittleIntermediate",
+        "leftLittleDistal",
+        "rightThumbMetacarpal",
+        "rightThumbProximal",
+        "rightThumbDistal",
+        "rightIndexProximal",
+        "rightIndexIntermediate",
+        "rightIndexDistal",
+        "rightMiddleProximal",
+        "rightMiddleIntermediate",
+        "rightMiddleDistal",
+        "rightRingProximal",
+        "rightRingIntermediate",
+        "rightRingDistal",
+        "rightLittleProximal",
+        "rightLittleIntermediate",
+        "rightLittleDistal"
+      ],
+      "description": "VRM 1.0's finger bones: only in motions of offers with supports.fingers (§1.2)."
+    },
+    "humanoid_bone": {
+      "enum": [
+        "hips",
+        "spine",
+        "head",
+        "leftUpperArm",
+        "leftLowerArm",
+        "leftHand",
+        "leftUpperLeg",
+        "leftLowerLeg",
+        "leftFoot",
+        "rightUpperArm",
+        "rightLowerArm",
+        "rightHand",
+        "rightUpperLeg",
+        "rightLowerLeg",
+        "rightFoot",
+        "chest",
+        "upperChest",
+        "neck",
+        "leftShoulder",
+        "leftToes",
+        "rightShoulder",
+        "rightToes",
+        "leftEye",
+        "rightEye",
+        "jaw",
+        "leftThumbMetacarpal",
+        "leftThumbProximal",
+        "leftThumbDistal",
+        "leftIndexProximal",
+        "leftIndexIntermediate",
+        "leftIndexDistal",
+        "leftMiddleProximal",
+        "leftMiddleIntermediate",
+        "leftMiddleDistal",
+        "leftRingProximal",
+        "leftRingIntermediate",
+        "leftRingDistal",
+        "leftLittleProximal",
+        "leftLittleIntermediate",
+        "leftLittleDistal",
+        "rightThumbMetacarpal",
+        "rightThumbProximal",
+        "rightThumbDistal",
+        "rightIndexProximal",
+        "rightIndexIntermediate",
+        "rightIndexDistal",
+        "rightMiddleProximal",
+        "rightMiddleIntermediate",
+        "rightMiddleDistal",
+        "rightRingProximal",
+        "rightRingIntermediate",
+        "rightRingDistal",
+        "rightLittleProximal",
+        "rightLittleIntermediate",
+        "rightLittleDistal"
+      ],
+      "description": "VRM 1.0's humanoid bones."
+    }
+  }
+}

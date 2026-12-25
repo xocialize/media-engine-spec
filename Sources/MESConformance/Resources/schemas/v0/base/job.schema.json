@@ -78,10 +78,19 @@
           }
         },
         "texture_size": { "type": "integer", "minimum": 1, "description": "The longest side of a mesh's largest texture, in pixels; present exactly when it has one." },
-        "joints": { "type": "integer", "minimum": 1, "description": "A skinned mesh's joint count; present exactly when it is skinned." }
+        "joints": { "type": "integer", "minimum": 1, "description": "A skinned mesh's joint count; present exactly when it is skinned." },
+        "bones": { "type": "integer", "minimum": 1, "description": "A motion output's humanoid bones with a rotation track (§10.1, RFC 0016)." }
       },
-      "if": { "properties": { "kind": { "const": "mesh" } }, "required": ["kind"] },
-      "then": { "required": ["vertices", "faces", "bounds"] }
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "mesh" } }, "required": ["kind"] },
+          "then": { "required": ["vertices", "faces", "bounds"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "motion" } }, "required": ["kind"] },
+          "then": { "required": ["duration_s", "fps", "frames", "bones"] }
+        }
+      ]
     },
     "Result": {
       "type": "object",

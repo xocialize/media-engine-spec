@@ -42,7 +42,7 @@ func failures(_ report: ConformanceReport) -> String {
 
 @Suite("Conformance suite against the mock engine", .serialized)
 struct MockConformanceTests {
-    @Test("Open mode: every applicable BASE, IMAGE, AUDIO, VIDEO and MESH test passes")
+    @Test("Open mode: every applicable BASE, IMAGE, AUDIO, VIDEO, MESH and MOTION test passes")
     func openMode() async throws {
         try await serve(mockConfig { $0.allowedOrigins = ["http://127.0.0.1:5185"] }) { port in
             var options = Probe.Options()
@@ -51,8 +51,8 @@ struct MockConformanceTests {
             let report = await ConformanceRunner.run(probe)
             #expect(report.failed == 0, "\(failures(report))")
             #expect(report.conformsToBase && report.conformsToImage == true && report.conformsToAudio == true && report.conformsToVideo == true
-                    && report.conformsToMesh == true)
-            #expect(report.summary == "Base 0.1: conforms, Image 0.1: conforms, Audio 0.1: conforms, Video 0.1: conforms, Mesh 0.1: conforms")
+                    && report.conformsToMesh == true && report.conformsToMotion == true)
+            #expect(report.summary == "Base 0.1: conforms, Image 0.1: conforms, Audio 0.1: conforms, Video 0.1: conforms, Mesh 0.1: conforms, Motion 0.1: conforms")
             let skipped = Set(report.results.filter { $0.status == .skip }.map(\.id))
             // IMAGE-010 runs on decompose, whose `output` leaves out JPEG (no alpha, Image §3.2). Asset expiry (BASE-034)
             // waits 60 s; a second pairing (BASE-035) needs paired mode.
@@ -72,6 +72,9 @@ struct MockConformanceTests {
             #expect(notes["MESH-006"]?.contains("mock-mesh-open min_faces 422") == true, "\(notes["MESH-006"] ?? "")")
             #expect(notes["MESH-007"]?.contains("mock-mesh-open refused background removal") == true, "\(notes["MESH-007"] ?? "")")
             #expect(notes["MESH-009"]?.contains("Built with Mock DINOv3") == true, "\(notes["MESH-009"] ?? "")")
+            #expect(notes["MOTION-006"]?.contains("mock-mocap-open refused 2.50 s whole") == true, "\(notes["MOTION-006"] ?? "")")
+            #expect(notes["MOTION-008"] == "mock-gem refused a subject; mock-mocap-open followed the one pointed at", "\(notes["MOTION-008"] ?? "")")
+            #expect(notes["MOTION-012"]?.contains("Built with Mock DINOv3") == true, "\(notes["MOTION-012"] ?? "")")
             #expect(notes["MESH-011"]?.contains("mock-template-rigger refused a request without a skeleton") == true, "\(notes["MESH-011"] ?? "")")
         }
     }

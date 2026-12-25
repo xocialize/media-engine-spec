@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Shape of the Motion profile's operations.json",
+  "type": "object",
+  "required": [
+    "profile",
+    "version",
+    "operations"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "profile": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$"
+    },
+    "operations": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9]*\\.[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "inputs",
+          "outputs",
+          "vocabulary"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "inputs": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "kind",
+                "required"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "text",
+                    "image",
+                    "mask",
+                    "video",
+                    "audio",
+                    "data",
+                    "mesh",
+                    "motion"
+                  ]
+                },
+                "required": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "outputs": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "text",
+                    "image",
+                    "mask",
+                    "video",
+                    "audio",
+                    "data",
+                    "mesh",
+                    "motion"
+                  ]
+                },
+                "value_schema": {
+                  "type": "string"
+                },
+                "required": {
+                  "type": "boolean",
+                  "description": "false: a descriptor lists the output only when an offer makes it. Absent: true."
+                }
+              }
+            }
+          },
+          "vocabulary": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "vocabulary_defs": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "required_params": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Vocabulary parameters a request MUST carry; a request without one is 400 invalid_request."
+          },
+          "exclusive_params": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Groups of parameters a request may carry at most one of; more is 400 invalid_request."
+          },
+          "seeded": {
+            "type": "boolean",
+            "description": "Results report the seed used, and an unseeded request gets one the engine picks."
+          }
+        }
+      }
+    }
+  }
+}

@@ -5,14 +5,14 @@
 # separated into stems, and into a described sound and the rest; then Video
 # 0.1 — a clip generated under a licence its users accept, refused without that acceptance, then interpolated; then
 # Mesh 0.1 — a GLB generated from the picture, then rigged, then hair made for the rigged mesh sent as a .vrm (RFC 0009);
-# then unpair. Everything runs in a temporary directory.
+# then Motion 0.1 — a drawn person's waving as a .vrma, and nobody in an empty corner (RFC 0016); then unpair. Everything runs in a temporary directory.
 #
 #   tools/smoke-cli.sh            # builds, then runs
 set -euo pipefail
 
 repo=${0:A:h:h}
 cd "$repo"
-swift build --product mes --product mes-mock-engine >/dev/null
+for product in mes mes-mock-engine mes-conformance; do swift build --product $product >/dev/null; done
 bin="$repo/.build/debug"
 work=$(mktemp -d -t mes-smoke)
 port=17650
@@ -151,7 +151,17 @@ if mes run mesh.generate_part -i image="$generated" -i body="$work/avatar.vrm" -
 fi
 grep -q "subject_box" "$work/nobox.txt" && print "refused without the box the model needs"
 
+step "mes run motion.capture (RFC 0016): how somebody in a video moves, as a .vrma with its contacts"
+"$bin/mes-conformance" person "$work/wave.mp4"
+mes run motion.capture -i video="$work/wave.mp4" -p end_s=1 -o "$work/motion" | tee "$work/motion.txt"
+grep -q "output 0 motion: model/gltf-binary 1.00 s · 30 frames at 30 fps · 22 bones" "$work/motion.txt" && grep -q '^saved .*\.vrma$' "$work/motion.txt"
+grep -q "Built with Mock DINOv3" "$work/motion.txt"
+if mes run motion.capture -i video="$work/wave.mp4" -p subject='{"x":0.02,"y":0.02}' -o "$work/nobody" > "$work/nobody.txt" 2>&1; then
+  print "unexpected: found somebody in an empty corner"; exit 1
+fi
+grep -q "input_invalid" "$work/nobody.txt" && print "nobody at the point, said so"
+
 step "mes unpair"
 mes unpair "MES Mock"
 if mes ops >/dev/null 2>&1; then print "unexpected: still authorized"; exit 1; fi
-print "\n✅ mes end to end: discover → pair → generate → matte → fill → download → confirm → voices → design → speak --stream with an asset → preset voice → separate → separate by description → video generate (accepted) → interpolate → mesh generate → rig → a part for it → unpair"
+print "\n✅ mes end to end: discover → pair → generate → matte → fill → download → confirm → voices → design → speak --stream with an asset → preset voice → separate → separate by description → video generate (accepted) → interpolate → mesh generate → rig → a part for it → a motion from a video → unpair"

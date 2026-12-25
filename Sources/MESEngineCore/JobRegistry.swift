@@ -742,6 +742,11 @@ package actor JobRegistry {
             produced = meshes
             for w in warnings where !(output.warnings + record.job.warnings).contains(where: { $0.code == w.code }) { record.job.warnings.append(w) }
         }
+        if record.descriptor.profile == MotionProfile.id {
+            let (motions, warnings) = try MotionProfileRules.finish(produced, effective: output.effective)
+            produced = motions
+            for w in warnings where !(output.warnings + record.job.warnings).contains(where: { $0.code == w.code }) { record.job.warnings.append(w) }
+        }
         for (index, produced) in produced.enumerated() {
             guard names.contains(produced.name) else {
                 throw MESError(.engineError, "The engine produced an undeclared output '\(produced.name)'.")
@@ -766,7 +771,7 @@ package actor JobRegistry {
                                   fps: produced.fps, frames: produced.frames, sampleRate: produced.sampleRate, channels: produced.channels,
                                   bitDepth: produced.bitDepth, value: bytes <= 65_536 ? produced.value : nil,
                                   vertices: produced.vertices, faces: produced.faces, bounds: produced.bounds,
-                                  textureSize: produced.textureSize, joints: produced.joints))
+                                  textureSize: produced.textureSize, joints: produced.joints, bones: produced.bones))
         }
         guard !outputs.isEmpty else { throw MESError(.engineError, "The engine produced no outputs.") }
         var effective = record.initialEffective

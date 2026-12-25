@@ -202,6 +202,11 @@ enum Format {
                 if let t = o.textureSize { facts += " · \(t) px texture" }
                 if let j = o.joints { facts += " · \(j) joints" }
             }
+            if o.isMotion {
+                facts += String(format: " %.2f s", o.durationSeconds ?? 0) + " · \(o.frames ?? 0) frames"
+                if let fps = o.fps { facts += " at \(fps.rounded() == fps ? String(Int(fps)) : String(fps)) fps" }
+                facts += " · \(o.bones ?? 0) bones"
+            }
             lines.append("  output \(o.index) \(o.name): \(o.mediaType)\(facts)")
             if let v = o.value { lines.append("    \(json(v))") }
         }
